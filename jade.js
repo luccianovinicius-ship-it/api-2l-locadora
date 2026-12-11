@@ -149,10 +149,28 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
     return `A gente fica na ${VALORES.endereco}.\n\nAntes de você vir, quer que eu te explique rapidinho como funciona?`;
   }
 
-  // --- Preço geral: responde uma vez. Se já disse, não repete o bloco. ---
+  // --- Uso com aplicativo: cliente respondeu que é pra app ---
+  // Não joga preço ainda, continua despertando desejo e puxando a conversa.
+  if (t.includes("aplicativo") || t.includes("app") || t.includes("uber") || t.includes("99") || t.includes("motorista")) {
+    if (t.includes("não trabalho") || t.includes("nao trabalho") || t.includes("uso pessoal") || t.includes("pessoal")) {
+      return "Entendi, pra uso pessoal então. O Mini é ótimo pra isso também, econômico e confortável. Tá pensando em usar quando?";
+    }
+    if (jaDisse(historico, "pra app ele é perfeito")) return "Que bom, então você já conhece a rotina. Pra quando você tá pensando em precisar do carro?";
+    return "Show, pra app ele é perfeito. Como é elétrico, você não gasta com gasolina e roda o dia todo gastando bem menos.\n\nVocê já roda com app hoje ou vai começar agora?";
+  }
+
+  // --- Preço geral: PRIMEIRO cria conversa e desperta desejo, NÃO joga preço de cara ---
+  // Só passa o valor depois que já conversou um pouco, ou se ele perguntar pela segunda vez.
   if (t.includes("valor") || t.includes("preço") || t.includes("preco") || t.includes("quanto") || t.includes("como funciona") || t.includes("aluguel") || t.includes("alugar") || t.includes("disponível") || t.includes("disponivel")) {
     if (jaPreco) return "É aquele mesmo, R$ 1.600 por semana. Quer que eu detalhe alguma parte?";
-    return intro + `O ${VALORES.carro} tá R$ ${VALORES.semanal} por semana.\n\nA caução é R$ ${VALORES.caucao}, e o pagamento é toda segunda até 18h.\n\n${escolher(PERGUNTA_APP)}`;
+    // Já perguntou de preço antes? Se sim, agora pode passar o valor.
+    const jaPerguntouPreco = (historico || []).some((m) => m.de === "cliente" && /valor|preço|preco|quanto custa|quanto é/.test((m.texto || "").toLowerCase()));
+    const jaConversou = (historico || []).filter((m) => m.de === "cliente").length >= 2;
+    if (jaPerguntouPreco || jaConversou) {
+      return intro + `O ${VALORES.carro} tá R$ ${VALORES.semanal} por semana.\n\nA caução é R$ ${VALORES.caucao}, e o pagamento é toda segunda até 18h.\n\n${escolher(PERGUNTA_APP)}`;
+    }
+    // Primeira vez: não joga preço. Cria conversa, desperta desejo.
+    return intro + "Me diz, você tá procurando o carro pra trabalhar com aplicativo ou pra uso pessoal?\n\nO Mini é 100% elétrico, não gasta nada de gasolina, é bem econômico pra rodar o dia todo.";
   }
 
   // --- Confirmação / "entendi", "ok", "certo", "sim" ---
