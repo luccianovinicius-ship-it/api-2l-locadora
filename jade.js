@@ -3,6 +3,7 @@
 // Regra central: se está no playbook como NÃO SEI, a Jade NÃO inventa.
 // Ela conversa com o superior (sem dizer o nome ao cliente), anota a pendência e mantém a conversa.
 const { acharNaoSei, respostaNaoSei } = require("./playbook.js");
+const { PORTA, COMO_CARREGAR, buscarMaisProximo, formatarEstacoes, mapaLink } = require("./recarga.js");
 
 // Jade - atendimento da 2L Locadora, versão conversa fluida
 //
@@ -46,6 +47,42 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   // --- Fechar: SÓ quando o cliente diz que quer fechar / alugar ---
   if (t.includes("quero fechar") || t.includes("quero alugar") || t.includes("vamos fechar") || t.includes("pode fechar") || t.includes("fechar com você") || t.includes("fechar com voce")) {
     return "Perfeito, vamos fechar então. Pra isso eu preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo? Depois eu te envio o contrato para assinar no Gov.br.";
+  }
+
+  // --- RECARGA: agora a Jade SABE, com base na internet / manual ---
+  // 1. Onde fica a porta / onde coloca o carregador -> explica a porta
+  // 2. Onde carrega / carregador mais próximo -> pede bairro/endereço,
+  //    depois busca no mapa com base no endereço que o cliente passar.
+  if (t.includes("onde fica a porta") || t.includes("onde coloca o carregador") || t.includes("onde coloco o carregador") || t.includes("onde é a porta") || t.includes("onde e a porta") || t.includes("porta de carregamento") || t.includes("portinhola")) {
+    return PORTA + "\n\nQuer que eu te explique como carregar, passo a passo?";
+  }
+  if (t.includes("recarga") || t.includes("recarregar") || t.includes("carregamento") || t.includes("onde carrega") || t.includes("onde carrego") || t.includes("carregador mais pr") || t.includes("eletroposto") || t.includes("onde carregar") || t.includes("carregar o carro")) {
+    // Se o cliente já passou bairro/endereço nesta mensagem ou no histórico, busca o mais próximo
+    const textoCompleto = t + " " + (historico || []).map((m) => (m.texto || "").toLowerCase()).join(" ");
+    const bairrosConhecidos = ["flores", "chapada", "centro", "raiz", "planalto", "cachoeirinha", "adrian", "djalma", "nilton", "tef", "lindoso", "cidade nova", "parque 10", "parque dez", "constantinopla"];
+    const temEndereco = bairrosConhecidos.some((b) => textoCompleto.includes(b)) || t.includes("av.") || t.includes("avenida") || t.includes("rua") || t.includes("moro") || t.includes("estou");
+    if (temEndereco) {
+      const lista = buscarMaisProximo(textoCompleto);
+      return "Achei esses mais próximos de você em Manaus:\n\n" + formatarEstacoes(lista, texto);
+    }
+    // Sem endereço ainda: explica como carrega e pede o endereço
+    return COMO_CARREGAR + "\n\nE pra te passar o carregador mais próximo de você, me diz em qual bairro você está, ou manda seu endereço? Aí eu procuro no mapa pra você.";
+  }
+
+  // --- RECARGA (continuação): cliente respondeu com bairro/endereço ---
+  // Se a última mensagem da Jade pediu bairro/endereço para recarga,
+  // a resposta do cliente é o endereço, mesmo sem a palavra "recarga".
+  const ultimaJade = [...(historico || [])].reverse().find((m) => m.de === "jade");
+  const pediuEndereco = ultimaJade && (ultimaJade.texto.includes("qual bairro você está") || ultimaJade.texto.includes("manda seu endereço"));
+  const bairros = ["flores", "chapada", "centro", "raiz", "planalto", "cachoeirinha", "adrian", "djalma", "nilton", "tef", "lindoso", "cidade nova", "parque 10", "parque dez", "constantinopla", "são jorge", "sao jorge"];
+  if (pediuEndereco || bairros.some((b) => t.includes(b))) {
+    // Só trata como endereço de recarga se a conversa era sobre recarga
+    // ou se ele disse "moro / estou / estiver" com um bairro.
+    const eraRecarga = pediuEndereco || t.includes("moro") || t.includes("estou") || t.includes("estiver") || t.includes("estiver");
+    if (eraRecarga) {
+      const lista = buscarMaisProximo(t);
+      return "Achei esses mais próximos de você em Manaus:\n\n" + formatarEstacoes(lista, texto);
+    }
   }
 
   // --- PLAYBOOK: pergunta que a Jade NÃO sabe -> NÃO inventa ---

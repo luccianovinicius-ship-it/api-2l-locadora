@@ -1,6 +1,8 @@
 // Playbook da Jade - versão código
 // Baseado no briefing da 2L Locadora + PLAYBOOK.md
 // Regra central: se está aqui em NAO_SEI, a Jade NÃO inventa.
+// Exceção: recarga NÃO está mais aqui. Desde 11/12/2026 a Jade responde recarga
+// com base na internet/manual (recarga.js) e busca o carregador mais próximo no mapa.
 // Ela conversa com o superior (LUCCIANO, sem dizer o nome ao cliente), anota a pendência e mantém a conversa.
 
 const NAO_SEI = [
@@ -10,7 +12,6 @@ const NAO_SEI = [
   { palavras: ["caução parcelada", "caucao parcelada", "diluir", "diluída", "diluida", "parcelar a caução", "parcelar a caucao"], assunto: "caução parcelada / diluída" },
   { palavras: ["seguro", "proteção veicular", "protecao veicular", "franquia do seguro", "apólice", "apolice"], assunto: "seguro / proteção veicular e franquia" },
   { palavras: ["franquia de km", "limite de km", "quantos km", "km por dia", "km por semana", "quilometragem"], assunto: "franquia / limite de km" },
-  { palavras: ["recarga", "recarregar", "carregamento", "onde carrega", "carregador", "custo da recarga", "custo de recarga"], assunto: "recarga do carro elétrico" },
   { palavras: ["multa", "atraso", "atrasou", "não paguei", "nao paguei", "bloqueio", "bloquear", "recolhimento", "recolher o carro", "o que acontece se"], assunto: "multa / atraso / bloqueio" },
   { palavras: ["outro carro", "outro modelo", "outro veículo", "outro veiculo", "tem outro", "só esse"], assunto: "outro carro além do Dolphin Mini" },
   { palavras: ["vender", "venda", "seminovo", "seminovos", "mult results", "comprar um carro", "financiamento"], assunto: "venda de carro / Mult Results" },

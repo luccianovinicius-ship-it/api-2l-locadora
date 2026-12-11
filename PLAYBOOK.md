@@ -65,7 +65,7 @@ Se algo não está aqui, a Jade **não inventa**. Ela diz ao cliente que vai con
 | Caução parcelada / diluída | Só existe para o Missael, na fidelidade (R$ 250/semana). Para novo cliente, não | Confirmar com o LUCCIANO |
 | Seguro / proteção veicular, franquia | Missael tem Universo AGV, franquia R$ 12.000. Para novo cliente, não confirmado | Confirmar com o LUCCIANO |
 | Franquia de km, limite de km | Não informado no briefing nem no contrato | Confirmar com o LUCCIANO |
-| Recarga do elétrico, onde carrega, custo | Não informado | Confirmar com o LUCCIANO |
+| Recarga do elétrico | **AGORA SABE** — ver seção Recarga abaixo | Responde com base na internet/manual e no mapa |
 | Multa por atraso, o que acontece se não pagar, bloqueio, recolhimento | Não informado | Confirmar com o LUCCIANO |
 | Placa / RENAVAM / km do segundo carro | Ainda não passado pelo LUCCIANO | Confirmar com o LUCCIANO |
 | Outro carro, outro modelo | Só temos Dolphin Mini | Dizer que só temos Dolphin Mini |
@@ -179,7 +179,35 @@ Aí sim pede os documentos, e avisa que o contrato só vai depois da confirmaç�
 
 ---
 
-## 10. Quando chamar o LUCCIANO
+## Recarga — o que a Jade SABE (desde 11/12/2026, com base na internet)
+
+**Porta de carregamento:** lateral dianteira direita, lado do passageiro. Com o carro desligado e destravado, pressiona a portinhola que ela abre. Fonte: Manual BYD Dolphin Mini + evkx.net.
+
+**Como carregar:**
+1. Desligue o carro e destrave as portas
+2. Pressione a portinhola da lateral dianteira direita
+3. Carga lenta (AC): tire só a tampa de cima, conector Tipo 2, até 6,6 kW
+4. Carga rápida (DC): conector CCS2, até 40 kW, 10% a 80% em cerca de 30-35 min
+5. Em casa: carregador portátil que vem com o carro, tomada aterrada, ou wallbox. 0 a 100% em AC leva cerca de 4h30.
+
+**Carregador mais próximo — como ela faz:**
+1. Explica a porta e como carregar
+2. Pergunta: "me diz em qual bairro você está, ou manda seu endereço?"
+3. Com o endereço/bairro, procura no mapa (Google Maps / PlugShare / Recarregados) e passa os mais próximos, com endereço, tipo e preço quando souber
+4. Sempre avisa: "Confere no app da rede antes de ir, porque preço e funcionamento podem mudar"
+
+**Eletropostos conhecidos em Manaus (dez/2026, confirmar no app):**
+- Eletropostos Critéria — Rua da Indústria, Chapada — DC 80/60 kW, CCS2, R$ 1,40/kWh
+- Via Sul Eletroposto — Av. Tefé, 27, Raiz — DC até 120 kW
+- Urutau Eletroposto — Av. Constantinopla, Planalto — DC 60 kW, R$ 1,50/kWh
+- Sollarium Shopping — Av. Prof. Nilton Lins, Flores — AC Tipo 2
+- Amazon Ev — Av. Djalma Batista, 1661, Chapada — AC Tipo 2
+- Eletroposto Brasil II — Av. Gov. José Lindoso, 2560
+- BYD Parvi Manaus — Chapada — DC 60 kW, CCS2
+
+**O que ela NÃO inventa sobre recarga:** preço exato e se o posto está funcionando agora. Isso ela manda confirmar no app / no local.
+
+## 10. Quando chamar o superior
 
 Chama o LUCCIANO (anota a pendência para ele) quando:
 - Pergunta da seção 4, que a Jade não sabe
