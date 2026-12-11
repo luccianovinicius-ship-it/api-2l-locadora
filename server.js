@@ -1,0 +1,100 @@
+// API 2L Locadora - simples de propósito
+// 1 arquivo, 4 rotas. Sem banco, sem complicação.
+// Como funciona: WhatsApp (Evolution API) -> avisa aqui na hora -> Jade responde na hora
+// Nada de abrir navegador e ficar verificando de 1 em 1 minuto.
+
+const express = require("express");
+const { responder } = require("./jade.js");
+
+const app = express();
+app.use(express.json());
+
+const PORT = process.env.PORT || 3000;
+const EVOLUTION_URL = process.env.EVOLUTION_URL || "";
+const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY || "";
+const INSTANCE_NAME = process.env.INSTANCE_NAME || "2l-locadora";
+const API_TOKEN = process.env.API_TOKEN || "";
+
+// Trava simples: se API_TOKEN estiver configurado, /enviar e /conversas
+// só abrem com ele (header x-api-token ou ?token=). O /webhook fica
+// aberto porque é a Evolution que chama. Sem token configurado, fica
+// aberto como antes (só para testar local).
+function exigirToken(req, res, next) {
+  if (!API_TOKEN) return next();
+  const token = req.headers["x-api-token"] || req.query.token || req.body?.token;
+  if (token === API_TOKEN) return next();
+  return res.status(401).json({ erro: "Falta a chave (API_TOKEN)" });
+}
+
+// Memória simples das conversas (depois vira banco, se precisar)
+const conversas = {};
+
+// 1. Saúde - pra saber se a API está no ar
+app.get("/", (req, res) => res.json({ ok: true, servico: "API 2L Locadora - Jade", status: "no ar" }));
+app.get("/saude", (req, res) => res.json({ ok: true, hora: new Date().toISOString() }));
+
+// 2. Enviar mensagem para um cliente - POST /enviar { telefone, mensagem }
+// Telefone no formato: 5592986099559 (55 + DDD + número, sem + e sem espaços)
+app.post("/enviar", exigirToken, async (req, res) => {
+  const { telefone, mensagem } = req.body || {};
+  if (!telefone || !mensagem) return res.status(400).json({ erro: "Falta telefone ou mensagem" });
+
+  try {
+    const r = await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify({ number: String(telefone), text: mensagem }),
+    });
+    const data = await r.json().catch(() => ({}));
+    res.json({ ok: r.ok, enviado: r.ok, resposta: data });
+  } catch (e) {
+    res.status(500).json({ ok: false, erro: "Não consegui falar com o WhatsApp: " + e.message });
+  }
+});
+
+// 3. Webhook - é aqui que o WhatsApp avisa NA HORA que chegou mensagem
+// Na Evolution API, configure o webhook para: https://sua-api.railway.app/webhook
+app.post("/webhook", async (req, res) => {
+  // Responde rápido pro WhatsApp não ficar esperando
+  res.json({ ok: true });
+
+  try {
+    const body = req.body || {};
+    // Só nos interessa mensagem nova que chegou
+    if (body.event !== "messages.upsert") return;
+
+    const msg = body.data || {};
+    if (msg.key?.fromMe) return; // ignora o que a própria loja mandou
+    if ((msg.key?.remoteJid || "").endsWith("@g.us")) return; // ignora grupos
+
+    const telefone = (msg.key?.remoteJid || "").replace("@s.whatsapp.net", "");
+    const nome = msg.pushName || "amigo";
+    const texto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+    if (!texto || !telefone) return;
+
+    console.log(`[${new Date().toLocaleString("pt-BR")}] ${nome} (${telefone}): ${texto}`);
+
+    // Guarda na memória
+    conversas[telefone] = conversas[telefone] || { nome, telefone, mensagens: [] };
+    conversas[telefone].mensagens.push({ de: "cliente", texto, hora: new Date().toISOString() });
+
+    // Jade responde
+    const resposta = responder(texto, nome.split(" ")[0]);
+    conversas[telefone].mensagens.push({ de: "jade", texto: resposta, hora: new Date().toISOString() });
+
+    // Envia a resposta de volta pelo WhatsApp
+    await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify({ number: telefone, text: resposta }),
+    });
+    console.log(`Jade respondeu para ${telefone} em segundos`);
+  } catch (e) {
+    console.log("Erro no webhook:", e.message);
+  }
+});
+
+// 4. Ver conversas - GET /conversas (pra você acompanhar no celular)
+app.get("/conversas", exigirToken, (req, res) => res.json(Object.values(conversas)));
+
+app.listen(PORT, () => console.log(`API 2L no ar na porta ${PORT} - Jade pronta`));

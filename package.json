@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2"},"description":"API simples da 2L Locadora - Jade responde WhatsApp em segundos, sem navegador","main":"server.js","name":"api-2l-locadora","scripts":{"dev":"node server.js","start":"node server.js"},"version":"1.0.0"}
