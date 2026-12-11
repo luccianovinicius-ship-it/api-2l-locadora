@@ -1,11 +1,17 @@
-// Jade - regras de atendimento da 2L Locadora
-// REGRA DE HUMANIZAÇÃO 1: ela só se apresenta na PRIMEIRA mensagem da conversa.
-// Depois disso, responde direto, como uma pessoa que já está conversando.
-// Nada de "Oi! Aqui é a Jade, da 2L Locação" em toda mensagem.
-// REGRA DE HUMANIZAÇÃO 2: ela NÃO empurra fechamento. Responde a dúvida
-// primeiro, com calma, e só fala em fechar quando o CLIENTE disser que
-// quer fechar / alugar. Pergunta aberta no fim, nunca "Quer fechar?" logo
-// depois de responder um valor.
+// Jade - atendimento da 2L Locadora, versão conversa fluida
+//
+// Por que a versão anterior travava:
+// ela era só "pergunta -> resposta pronta". Cada mensagem caía no mesmo
+// bloco, repetia tudo e já empurrava fechamento. Não lembrava o que já
+// tinha dito, nem o que o cliente já tinha perguntado.
+//
+// Agora ela funciona como conversa de verdade:
+// 1. Só se apresenta na PRIMEIRA mensagem.
+// 2. Lembra o que já disse (histórico) e NÃO repete o mesmo bloco.
+// 3. Responde só o que foi perguntado. Se perguntou da caução, fala só da caução.
+// 4. Não empurra fechamento. Só fala em fechar quando o CLIENTE disser que quer.
+// 5. Faz uma pergunta por vez, para puxar a conversa: pra quando precisa,
+//    já trabalha com app, etc. Mensagem curta, como pessoa.
 
 const VALORES = {
   diaria: 220,
@@ -15,49 +21,93 @@ const VALORES = {
   endereco: "Av. Nhamundá, 557 - Centro, Manaus/AM - CEP 69025-025",
 };
 
-// ehPrimeira = true só na primeira mensagem que o cliente manda.
-// Nas próximas, a Jade já conhece ele e não se apresenta de novo.
-function responder(texto, nome = "amigo", ehPrimeira = true) {
-  const t = (texto || "").toLowerCase();
+function jaDisse(historico, trecho) {
+  return (historico || []).some((m) => m.de === "jade" && m.texto.includes(trecho));
+}
+
+function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
+  const t = (texto || "").toLowerCase().trim();
   const primeiroNome = (nome || "amigo").split(" ")[0];
-  // Só na primeira mensagem ela se apresenta. Depois, nada de apresentação.
   const intro = ehPrimeira ? `Oi ${primeiroNome}! Aqui é a Jade, da 2L Locação 😊\n\n` : "";
+  const jaPreco = jaDisse(historico, "R$ 1600") || jaDisse(historico, "R$ 1.600");
+  const jaCaucao = jaDisse(historico, "Caução de R$") || jaDisse(historico, "caução é de R$");
 
-  // Não trabalhamos com aeronave
+  // --- Não trabalhamos com aeronave ---
   if (t.includes("aeronave") || t.includes("avião") || t.includes("aviao") || t.includes("helicóptero") || t.includes("helicoptero")) {
-    if (ehPrimeira) return intro + "A gente aluga carros, não trabalhamos com aeronave. Temos o BYD Dolphin Mini disponível, quer saber como funciona o aluguel dele?";
-    return "A gente só trabalha com carro, aeronave a gente não tem. Mas o BYD Dolphin Mini está disponível, quer saber como funciona?";
+    return (ehPrimeira ? intro : "") + "A gente só trabalha com carro, aeronave a gente não tem. O que a gente tem é o BYD Dolphin Mini, quer que eu te explique como funciona o aluguel dele?";
   }
 
-  // Localização - REGRA: perguntar primeiro se quer saber como funciona
+  // --- Fechar: SÓ quando o cliente diz que quer fechar / alugar ---
+  if (t.includes("quero fechar") || t.includes("quero alugar") || t.includes("vamos fechar") || t.includes("pode fechar") || t.includes("fechar com você") || t.includes("fechar com voce")) {
+    return "Perfeito, vamos fechar então. Pra isso eu preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo? Depois eu te envio o contrato para assinar no Gov.br.";
+  }
+
+  // --- Caução, pergunta específica: responde SÓ a caução, não repete tudo ---
+  if (t.includes("caução") || t.includes("caucao") || t.includes("depósito") || t.includes("deposito") || t.includes("garantia")) {
+    if (jaCaucao) return "É isso mesmo, R$ 9.000 de caução. Quer saber mais alguma coisa sobre ela, ou sobre o carro?";
+    return "A caução é de R$ 9.000, é o valor de garantia do carro. Ela é paga no fechamento, junto com a primeira semana. Ficou alguma dúvida sobre ela?";
+  }
+
+  // --- Pagamento: responde SÓ o pagamento ---
+  if (t.includes("como paga") || t.includes("como pago") || t.includes("pagamento") || t.includes("pix") || t.includes("quando paga") || t.includes("toda segunda") || t.includes("segunda-feira")) {
+    return "O pagamento é semanal, toda segunda até as 18h, via Pix. É sempre da semana que passou, tá? Quer saber mais alguma coisa?";
+  }
+
+  // --- Prazo / quanto tempo ---
+  if (t.includes("quanto tempo") || t.includes("por quanto tempo") || t.includes("prazo") || t.includes("duração") || t.includes("duracao") || t.includes("mês") || t.includes("meses") || t.includes("semanas")) {
+    return "O aluguel é semanal, então você fica o tempo que precisar, renovando semana a semana. Me diz, você tá pensando em ficar por quanto tempo, mais ou menos?";
+  }
+
+  // --- CNH / EAR ---
+  if (t.includes("cnh") || t.includes("ear") || t.includes("habilitação") || t.includes("habilitacao") || t.includes("carteira")) {
+    if (t.includes("não tenho") || t.includes("nao tenho") || t.includes("sem cnh")) {
+      return "Entendi. Pra alugar, a CNH com EAR é obrigatória, tem que ser a sua mesmo. Assim que você tirar a sua, a gente fecha na hora, tá? Quer que eu te avise de alguma coisa enquanto isso?";
+    }
+    return "Isso, a CNH precisa estar válida e com EAR, que é a observação para trabalhar com aplicativo. A sua já tem EAR?";
+  }
+
+  // --- Documentos (pergunta genérica, sem dizer que quer fechar ainda) ---
+  if (t.includes("documento") || t.includes("precisa de que") || t.includes("o que precisa")) {
+    return "Pra alugar, a gente pede RG e CPF, CNH com EAR, comprovante de endereço e o cadastro ativo no app. Quer que eu te explique algum deles melhor?";
+  }
+
+  // --- Endereço / localização ---
   if (t.includes("localiza") || t.includes("onde fica") || t.includes("endereço") || t.includes("endereco") || t.includes("onde vocês") || t.includes("onde voces")) {
-    if (ehPrimeira) return `Estamos na ${VALORES.endereco}.\n\nAntes de você vir até aqui, quer que eu te explique rapidinho como funciona o aluguel? Aí você já vem sabendo os valores e o que precisa 😊`;
-    return `A gente fica na ${VALORES.endereco}.\n\nQuer que eu te explique rapidinho como funciona antes de você vir? Aí você já vem sabendo os valores e o que precisa 😊`;
+    return `A gente fica na ${VALORES.endereco}.\n\nAntes de você vir, quer que eu te explique rapidinho como funciona? Aí você já vem sabendo tudo.`;
   }
 
-  // Valores / como funciona - responde a dúvida, sem empurrar fechamento.
-  // Só pergunta o que o cliente precisa saber a mais. Fechar só quando ele disser que quer.
+  // --- Preço geral: responde uma vez. Se já disse, não repete o bloco. ---
   if (t.includes("valor") || t.includes("preço") || t.includes("preco") || t.includes("quanto") || t.includes("como funciona") || t.includes("aluguel") || t.includes("alugar") || t.includes("disponível") || t.includes("disponivel")) {
-    const corpo = `Temos o ${VALORES.carro} disponível:\n• R$ ${VALORES.semanal}/semana (pagamento toda segunda até 18h)\n• Caução de R$ ${VALORES.caucao}\n• Para motorista de aplicativo, com CNH com EAR\n\nFicou alguma dúvida sobre os valores ou sobre como funciona? Pode perguntar à vontade.`;
-    if (ehPrimeira) return intro + corpo;
-    return corpo;
+    if (jaPreco) return "É aquele valor que te passei, R$ 1.600 por semana. Quer que eu detalhe alguma parte, tipo a caução ou o pagamento?";
+    return intro + `Temos o ${VALORES.carro} disponível, por R$ ${VALORES.semanal} por semana.\n\nA caução é de R$ ${VALORES.caucao}. O pagamento é toda segunda até 18h.\n\nMe diz, você já trabalha com aplicativo ou tá começando agora?`;
   }
 
-  // Documentos
-  if (t.includes("documento") || t.includes("cnh") || t.includes("quero fechar") || t.includes("quero alugar") || t.includes("fechar")) {
-    if (ehPrimeira) return intro + `Para fechar preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo. Depois eu te envio o contrato para assinar no Gov.br.`;
-    return `Para fechar preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo. Depois eu te envio o contrato para assinar no Gov.br.`;
+  // --- Confirmação / "entendi", "ok", "certo", "sim" ---
+  // Não repete nada. Puxa a conversa com UMA pergunta natural.
+  if (/^(sim|isso|certo|entendi|ok|beleza|blz|pode ser|show|ótimo|otimo|perfeito|entendido)\b/.test(t) || t === "sim" || t === "ok") {
+    if (!jaPreco) return "Perfeito! Me diz, você tá procurando o carro pra trabalhar com aplicativo, ou pra uso pessoal?";
+    return "Beleza! E pra quando você tá pensando em precisar do carro?";
   }
 
-  // Saudação - sem empurrar, só abre a conversa
+  // --- Negação / "ainda não", "deixa pra depois" ---
+  if (t.includes("ainda não") || t.includes("ainda nao") || t.includes("deixa pra depois") || t.includes("deixa para depois") || t.includes("vou pensar") || t.includes("depois eu falo")) {
+    return "Sem pressa, fica tranquilo. Quando quiser, é só me chamar aqui que eu te ajudo. Quer que eu te lembre de alguma coisa, ou prefere falar depois?";
+  }
+
+  // --- Agradecimento ---
+  if (t.includes("obrigado") || t.includes("obrigada") || t.includes("valeu") || t.includes("agradeço")) {
+    return "Por nada! Qualquer dúvida é só chamar. 😊";
+  }
+
+  // --- Saudação ---
   if (t.includes("oi") || t.includes("olá") || t.includes("ola") || t.includes("bom dia") || t.includes("boa tarde") || t.includes("boa noite")) {
     if (ehPrimeira) return `Oi! Aqui é a Jade, da 2L Locação 😊 Me diz o que você tá procurando que eu te ajudo.`;
     return "Oi! Tudo bem? Me diz o que você precisa que eu já te ajudo.";
   }
 
-  // Padrão - não deixa o cliente sem resposta, sem se apresentar de novo
+  // --- Qualquer outra coisa: não inventa, não repete, pergunta o que ele precisa ---
   if (ehPrimeira) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
-  return "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
+  return "Entendi. Me conta um pouco mais o que você precisa, que eu te ajudo a ver o melhor jeito.";
 }
 
 module.exports = { responder, VALORES };

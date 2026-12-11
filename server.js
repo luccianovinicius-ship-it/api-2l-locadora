@@ -81,8 +81,9 @@ app.post("/webhook", async (req, res) => {
     const ehPrimeira = !conversas[telefone].mensagens.some((m) => m.de === "jade");
     conversas[telefone].mensagens.push({ de: "cliente", texto, hora: new Date().toISOString() });
 
-    // Jade responde
-    const resposta = responder(texto, nome.split(" ")[0], ehPrimeira);
+    // Jade responde - passa o histórico para ela lembrar o que já disse
+    // e não repetir o mesmo bloco, desenvolvendo a conversa.
+    const resposta = responder(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
     conversas[telefone].mensagens.push({ de: "jade", texto: resposta, hora: new Date().toISOString() });
 
     // Envia a resposta de volta pelo WhatsApp
