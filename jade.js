@@ -1,3 +1,9 @@
+// Jade - atendimento da 2L Locadora, versão conversa fluida + Playbook
+// Playbook completo em PLAYBOOK.md, versão código em playbook.js
+// Regra central: se está no playbook como NÃO SEI, a Jade NÃO inventa.
+// Ela confirma com o LUCCIANO, anota a pendência e mantém a conversa.
+const { acharNaoSei, respostaNaoSei } = require("./playbook.js");
+
 // Jade - atendimento da 2L Locadora, versão conversa fluida
 //
 // Por que a versão anterior travava:
@@ -41,6 +47,12 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   if (t.includes("quero fechar") || t.includes("quero alugar") || t.includes("vamos fechar") || t.includes("pode fechar") || t.includes("fechar com você") || t.includes("fechar com voce")) {
     return "Perfeito, vamos fechar então. Pra isso eu preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo? Depois eu te envio o contrato para assinar no Gov.br.";
   }
+
+  // --- PLAYBOOK: pergunta que a Jade NÃO sabe -> NÃO inventa ---
+  // Desconto, mensal, 4 anos, seguro, km, recarga, multa, outro carro, venda...
+  // Ela confirma com o LUCCIANO, anota a pendência e mantém a conversa.
+  const naoSei = acharNaoSei(texto);
+  if (naoSei) return respostaNaoSei(naoSei.assunto, ehPrimeira, primeiroNome);
 
   // --- Caução, pergunta específica: responde SÓ a caução, não repete tudo ---
   if (t.includes("caução") || t.includes("caucao") || t.includes("depósito") || t.includes("deposito") || t.includes("garantia")) {
@@ -105,7 +117,12 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
     return "Oi! Tudo bem? Me diz o que você precisa que eu já te ajudo.";
   }
 
-  // --- Qualquer outra coisa: não inventa, não repete, pergunta o que ele precisa ---
+  // --- Qualquer outra coisa: NÃO inventa ---
+  // Se parece pergunta e não está no playbook, confirma com o LUCCIANO.
+  // Se não é pergunta, só puxa a conversa com algo que ela sabe.
+  if (t.includes("?") || t.startsWith("como") || t.startsWith("quanto") || t.startsWith("qual") || t.startsWith("tem") || t.startsWith("pode") || t.startsWith("e se") || t.startsWith("o que")) {
+    return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu prefiro confirmar com o LUCCIANO pra não te passar informação errada.\n\nJá anotei aqui e vou confirmar rapidinho. Enquanto isso, me diz: você já trabalha com aplicativo ou tá começando agora?";
+  }
   if (ehPrimeira) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
   return "Entendi. Me conta um pouco mais o que você precisa, que eu te ajudo a ver o melhor jeito.";
 }

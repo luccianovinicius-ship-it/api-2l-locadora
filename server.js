@@ -85,6 +85,13 @@ app.post("/webhook", async (req, res) => {
     // e não repetir o mesmo bloco, desenvolvendo a conversa.
     const resposta = responder(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
     conversas[telefone].mensagens.push({ de: "jade", texto: resposta, hora: new Date().toISOString() });
+    // Playbook: se a Jade disse que vai confirmar com o LUCCIANO,
+    // anota a pendência para ele responder depois.
+    if (resposta.includes("confirmar com o LUCCIANO")) {
+      conversas[telefone].pendencias = conversas[telefone].pendencias || [];
+      conversas[telefone].pendencias.push({ pergunta: texto, hora: new Date().toISOString() });
+      console.log(`PENDÊNCIA para LUCCIANO - ${telefone}: ${texto}`);
+    }
 
     // Envia a resposta de volta pelo WhatsApp
     await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
