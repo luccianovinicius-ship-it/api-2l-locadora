@@ -5,6 +5,7 @@
 
 const express = require("express");
 const { responder } = require("./jade.js");
+const { acharNaoSei } = require("./playbook.js");
 const { responderComIA } = require("./llm.js");
 const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
@@ -16,6 +17,9 @@ const EVOLUTION_URL = process.env.EVOLUTION_URL || "";
 const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY || "";
 const INSTANCE_NAME = process.env.INSTANCE_NAME || "2l-locadora";
 const API_TOKEN = process.env.API_TOKEN || "";
+// WhatsApp pessoal do dono (LUCCIANO), para a Jade pedir confirmação.
+// Formato: 55 + DDD + número. (92) 9165-5661 => 559291655661. Confirmado pelo dono 11/12/2026.
+const DONO_TELEFONE = process.env.LUCCIANO_WHATSAPP || "559291655661";
 
 // Trava simples: se API_TOKEN estiver configurado, /enviar e /conversas
 // só abrem com ele (header x-api-token ou ?token=). O /webhook fica
@@ -90,6 +94,25 @@ function removerApresentacao(texto) {
     .trim();
 }
 
+// Última pendência aguardando o dono — para repassar a resposta dele ao cliente.
+let ultimaPendencia = null;
+
+// Quando a Jade precisa da confirmação do dono, ela manda um WhatsApp para o
+// número pessoal dele perguntando, em vez de só deixar anotado.
+// Regra do dono (11/12/2026): toda vez que precisar de confirmação, perguntar no WhatsApp dele.
+async function avisarDono(mensagem) {
+  try {
+    await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify({ number: DONO_TELEFONE, text: mensagem }),
+    });
+    console.log("Jade avisou o dono no WhatsApp pessoal.");
+  } catch (e) {
+    console.log("Não consegui avisar o dono no WhatsApp:", e.message);
+  }
+}
+
 // Memória simples das conversas (depois vira banco, se precisar)
 const fs = require("fs");
 const ARQUIVO_CONVERSAS = "./conversas.json";
@@ -132,6 +155,19 @@ app.post("/webhook", async (req, res) => {
 
     const telefone = (msg.key?.remoteJid || "").replace("@s.whatsapp.net", "");
     const nome = msg.pushName || "amigo";
+    const textoBruto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+    // Mensagem do DONO (resposta a uma confirmação): não é cliente, não vende nada para ele.
+    // Repassa a resposta dele para o cliente que estava aguardando, se houver pendência.
+    if (telefone === DONO_TELEFONE) {
+      console.log(`[DONO] ${nome}: ${textoBruto}`);
+      if (ultimaPendencia && textoBruto) {
+        const { telefoneCliente, pergunta } = ultimaPendencia;
+        ultimaPendencia = null;
+        await enviarEmPartes(telefoneCliente, textoBruto);
+        console.log(`Resposta do dono repassada para o cliente ${telefoneCliente} (pergunta: ${pergunta})`);
+      }
+      return;
+    }
     const texto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
     if (!texto || !telefone) return;
 
@@ -159,12 +195,15 @@ app.post("/webhook", async (req, res) => {
     // O usuário autorizou até 30 segundos para responder, para ficar mais humano:
     // espera um pouco antes de responder, como quem leu, pensou e digitou.
     let resposta = null;
+    let usouIA = false;
     try {
       resposta = await responderComIA(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
+      usouIA = !!resposta;
     } catch (e) {
       console.log("LLM indisponível, usando regras:", e.message);
     }
     if (!resposta) resposta = responder(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
+    console.log(`Resposta para ${telefone} via: ${usouIA ? "IA (Claude/OpenAI — ver log acima)" : "REGRAS (fallback, IA falhou ou sem chave)"}`);
     // Rede de segurança: se não for primeira vez, garante que nenhuma apresentação escape
     if (!ehPrimeira) resposta = removerApresentacao(resposta);
     // Pausa humana antes da primeira mensagem: 4 a 10 segundos
@@ -173,10 +212,20 @@ app.post("/webhook", async (req, res) => {
     salvarConversas();
     // Playbook: se a Jade disse que vai conversar com o superior,
     // anota a pendência para ele responder depois.
-    if (resposta.includes("conversar com meu superior")) {
+    // Aviso ao dono dispara por QUALQUER sinal de que precisa verificar, não só pela frase exata:
+    // "vou conversar com meu superior", "vou verificar", "vou confirmar", "vou checar",
+    // ou quando a pergunta é de um assunto que a Jade não sabe (playbook). Antes, só a frase
+    // exata disparava — por isso ela disse "vou verificar" ao cliente e o dono não recebeu nada.
+    const precisaDono = resposta.includes("conversar com meu superior")
+      || /vou (verificar|confirmar|checar|ver|falar com|consultar)/i.test(resposta)
+      || resposta.includes("superior")
+      || !!acharNaoSei(texto);
+    if (precisaDono) {
       conversas[telefone].pendencias = conversas[telefone].pendencias || [];
       conversas[telefone].pendencias.push({ pergunta: texto, hora: new Date().toISOString() });
       console.log(`PENDÊNCIA para LUCCIANO - ${telefone}: ${texto}`);
+      ultimaPendencia = { telefoneCliente: telefone, pergunta: texto, hora: new Date().toISOString() };
+      await avisarDono(`Oi, aqui é a Jade da 2L 😊 Preciso da sua confirmação:\n\nCliente ${nome} (${telefone}) perguntou: "${texto}"\n\nMe responde aqui o que eu digo pra ele?`);
     }
 
     // Envia a resposta de volta pelo WhatsApp, em várias mensagens curtas

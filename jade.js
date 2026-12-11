@@ -31,6 +31,14 @@ const VALORES = {
 function jaDisse(historico, trecho) {
   return (historico || []).some((m) => m.de === "jade" && m.texto.includes(trecho));
 }
+// Pergunta repetitiva é o que mais entrega robô e irrita o cliente.
+// Antes de perguntar qualquer coisa, verifica se já perguntou ou se ele já respondeu.
+function jaPerguntou(historico, palavras) {
+  return (historico || []).some((m) => m.de === "jade" && palavras.some((w) => (m.texto || "").toLowerCase().includes(w)));
+}
+function clienteJaDisse(historico, palavras) {
+  return (historico || []).some((m) => m.de === "cliente" && palavras.some((w) => (m.texto || "").toLowerCase().includes(w)));
+}
 
 // Humanizar: nunca repetir sempre a mesma frase. Escolhe uma variação.
 // Assim a conversa não fica robotizada, cada resposta sai um pouco diferente.
@@ -173,7 +181,10 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
     const jaPerguntouPreco = (historico || []).some((m) => m.de === "cliente" && /valor|preço|preco|quanto custa|quanto é/.test((m.texto || "").toLowerCase()));
     const jaConversou = (historico || []).filter((m) => m.de === "cliente").length >= 2;
     if (jaPerguntouPreco || jaConversou) {
-      return intro + `O ${VALORES.carro} tá R$ ${VALORES.semanal} por semana.\n\nA caução é R$ ${VALORES.caucao}, e o pagamento é toda segunda até 18h.\n\n${escolher(PERGUNTA_APP)}`;
+      const jaPergApp = jaPerguntou(historico, ["aplicativo", "app"]);
+      const jaDisseApp = clienteJaDisse(historico, ["aplicativo", "app", "uber", "99", "motorista"]);
+      const pergunta = (!jaPergApp && !jaDisseApp) ? "\n\n" + escolher(PERGUNTA_APP) : "";
+      return intro + `O ${VALORES.carro} tá R$ ${VALORES.semanal} por semana.\n\nA caução é R$ ${VALORES.caucao}, e o pagamento é toda segunda até 18h.${pergunta}`;
     }
     // Primeira vez: não joga preço. Cria conversa, desperta desejo.
     return intro + "Me diz, você tá procurando o carro pra trabalhar com aplicativo ou pra uso pessoal?\n\nO Mini é 100% elétrico, não gasta nada de gasolina, é bem econômico pra rodar o dia todo.";
@@ -182,7 +193,11 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   // --- Confirmação / "entendi", "ok", "certo", "sim" ---
   // Não repete nada. Puxa a conversa com UMA pergunta natural.
   if (/^(sim|isso|certo|entendi|ok|beleza|blz|pode ser|show|ótimo|otimo|perfeito|entendido)\b/.test(t) || t === "sim" || t === "ok") {
-    if (!jaPreco) return "Show! Tá procurando pra trabalhar com aplicativo, ou pra uso pessoal?";
+    if (!jaPreco) {
+      if (jaPerguntou(historico, ["aplicativo", "app"])) return "Show!";
+      return "Show! Tá procurando pra trabalhar com aplicativo, ou pra uso pessoal?";
+    }
+    if (jaPerguntou(historico, ["quando", "pra quando"])) return escolher(["Beleza!", "Show!", "Entendi!"]);
     return escolher(["Beleza!", "Show!", "Entendi!"]) + " " + escolher(PERGUNTA_QUANDO);
   }
 
@@ -207,6 +222,7 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   // Se parece pergunta e não está no playbook, diz que vai conversar com o superior (sem dizer o nome).
   // Se não é pergunta, só puxa a conversa com algo que ela sabe.
   if (t.includes("?") || t.startsWith("como") || t.startsWith("quanto") || t.startsWith("qual") || t.startsWith("tem") || t.startsWith("pode") || t.startsWith("e se") || t.startsWith("o que")) {
+    if (jaPerguntou(historico, ["aplicativo", "app"])) return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho.";
     return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho. Enquanto isso, " + escolher(PERGUNTA_APP).toLowerCase();
   }
   if (ehPrimeira && !jaConversouAntes) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
