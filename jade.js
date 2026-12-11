@@ -159,6 +159,11 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
     return "Show, pra app ele é perfeito. Como é elétrico, você não gasta com gasolina e roda o dia todo gastando bem menos.\n\nVocê já roda com app hoje ou vai começar agora?";
   }
 
+  // --- Conseguir pagar / vale a pena: baseado nos locatários atuais ---
+  if (t.includes("conseguir pagar") || t.includes("consigo pagar") || t.includes("da pra pagar") || t.includes("dá pra pagar") || t.includes("vale a pena") || t.includes("vou conseguir") || t.includes("será que consigo") || t.includes("quanto ganha") || t.includes("quanto dá pra") || t.includes("quanto da pra") || t.includes("faz quanto por dia") || t.includes("ganha quanto")) {
+    return "Quem já aluga aqui faz em média R$ 500 a R$ 600 por dia no app.\n\nEntão o valor da semana cabe tranquilo no que você roda, tá? Claro que varia com as horas que você roda e com a demanda do dia.";
+  }
+
   // --- Preço geral: PRIMEIRO cria conversa e desperta desejo, NÃO joga preço de cara ---
   // Só passa o valor depois que já conversou um pouco, ou se ele perguntar pela segunda vez.
   if (t.includes("valor") || t.includes("preço") || t.includes("preco") || t.includes("quanto") || t.includes("como funciona") || t.includes("aluguel") || t.includes("alugar") || t.includes("disponível") || t.includes("disponivel")) {
