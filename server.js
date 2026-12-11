@@ -43,6 +43,53 @@ async function enviarEmPartes(telefone, texto) {
   return partes.length;
 }
 
+// REVISÃO CRÍTICA 11/12/2026 — por que ela se apresentava de novo:
+// 1) A memória era só na RAM do servidor. Cada restart/redeploy do Railway apagava tudo.
+// 2) O arquivo conversas.json NÃO resolve: o disco do Railway é efêmero, o redeploy apaga ele também.
+// 3) Logo, "ehPrimeira" calculado só da memória local é mentiroso.
+// CORREÇÃO DEFINITIVA: a fonte da verdade é o próprio WhatsApp, via Evolution API.
+// Antes de responder, a API pergunta à Evolution se a loja JÁ mandou mensagem para
+// aquele número. Se sim, não é primeira vez — não se apresenta, e o histórico real
+// é reconstruído a partir dessas mensagens. Se a consulta falhar, o padrão seguro é
+// NÃO se apresentar (errar para o lado de não apresentar é inofensivo; apresentar de
+// novo para quem já conversa é o que entrega que é IA).
+
+async function buscarHistoricoEvolution(telefone) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    const r = await fetch(`${EVOLUTION_URL}/chat/findMessages/${INSTANCE_NAME}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify({ where: { key: { remoteJid: `${telefone}@s.whatsapp.net` } }, limit: 20 }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    const data = await r.json();
+    const lista = Array.isArray(data) ? data : (data.messages || data.data || []);
+    if (!Array.isArray(lista) || lista.length === 0) return [];
+    return lista.map((m) => {
+      const texto = m.message?.conversation || m.message?.extendedTextMessage?.text || "";
+      return { de: m.key?.fromMe ? "jade" : "cliente", texto, hora: new Date((m.messageTimestamp || 0) * 1000).toISOString() };
+    }).filter((m) => m.texto);
+  } catch (e) {
+    console.log("Não consegui consultar histórico na Evolution, assumindo conversa existente:", e.message);
+    return null; // falha = assume que já conversou (padrão seguro)
+  }
+}
+
+// Rede de segurança final: se não for primeira vez, remove qualquer apresentação
+// que a IA ou as regras tenham colocado na resposta, antes de enviar.
+function removerApresentacao(texto) {
+  return texto
+    .split("\n")
+    .filter((linha) => !/aqui (é|e) a jade|sou a jade|meu nome (é|e) jade|jade, da 2l/i.test(linha))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // Memória simples das conversas (depois vira banco, se precisar)
 const fs = require("fs");
 const ARQUIVO_CONVERSAS = "./conversas.json";
@@ -92,9 +139,19 @@ app.post("/webhook", async (req, res) => {
 
     // Guarda na memória
     conversas[telefone] = conversas[telefone] || { nome, telefone, mensagens: [] };
-    // Primeira mensagem = a Jade ainda nunca respondeu esse cliente.
-    // Só nesse caso ela se apresenta. Depois, responde direto.
-    const ehPrimeira = !conversas[telefone].mensagens.some((m) => m.de === "jade");
+    // Fonte da verdade: o WhatsApp. Se a loja já mandou mensagem para esse número,
+    // não é primeira vez, mesmo que a memória local esteja vazia (restart/redeploy).
+    const historicoReal = await buscarHistoricoEvolution(telefone);
+    let ehPrimeira;
+    if (historicoReal === null) {
+      ehPrimeira = false; // consulta falhou: padrão seguro, não se apresenta
+    } else if (historicoReal.length > 0) {
+      ehPrimeira = !historicoReal.some((m) => m.de === "jade");
+      // Reconstrói o histórico real para a IA não perder o contexto após restart
+      conversas[telefone].mensagens = historicoReal;
+    } else {
+      ehPrimeira = !conversas[telefone].mensagens.some((m) => m.de === "jade");
+    }
     conversas[telefone].mensagens.push({ de: "cliente", texto, hora: new Date().toISOString() });
 
     // Jade responde - primeiro tenta a IA de verdade (processa a mensagem,
@@ -108,6 +165,8 @@ app.post("/webhook", async (req, res) => {
       console.log("LLM indisponível, usando regras:", e.message);
     }
     if (!resposta) resposta = responder(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
+    // Rede de segurança: se não for primeira vez, garante que nenhuma apresentação escape
+    if (!ehPrimeira) resposta = removerApresentacao(resposta);
     // Pausa humana antes da primeira mensagem: 4 a 10 segundos
     await esperar(4000 + Math.floor(Math.random() * 6000));
     conversas[telefone].mensagens.push({ de: "jade", texto: resposta, hora: new Date().toISOString() });
