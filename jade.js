@@ -1,7 +1,11 @@
 // Jade - regras de atendimento da 2L Locadora
-// REGRA DE HUMANIZAÇÃO: ela só se apresenta na PRIMEIRA mensagem da conversa.
+// REGRA DE HUMANIZAÇÃO 1: ela só se apresenta na PRIMEIRA mensagem da conversa.
 // Depois disso, responde direto, como uma pessoa que já está conversando.
 // Nada de "Oi! Aqui é a Jade, da 2L Locação" em toda mensagem.
+// REGRA DE HUMANIZAÇÃO 2: ela NÃO empurra fechamento. Responde a dúvida
+// primeiro, com calma, e só fala em fechar quando o CLIENTE disser que
+// quer fechar / alugar. Pergunta aberta no fim, nunca "Quer fechar?" logo
+// depois de responder um valor.
 
 const VALORES = {
   diaria: 220,
@@ -31,10 +35,12 @@ function responder(texto, nome = "amigo", ehPrimeira = true) {
     return `A gente fica na ${VALORES.endereco}.\n\nQuer que eu te explique rapidinho como funciona antes de você vir? Aí você já vem sabendo os valores e o que precisa 😊`;
   }
 
-  // Valores / como funciona
+  // Valores / como funciona - responde a dúvida, sem empurrar fechamento.
+  // Só pergunta o que o cliente precisa saber a mais. Fechar só quando ele disser que quer.
   if (t.includes("valor") || t.includes("preço") || t.includes("preco") || t.includes("quanto") || t.includes("como funciona") || t.includes("aluguel") || t.includes("alugar") || t.includes("disponível") || t.includes("disponivel")) {
-    if (ehPrimeira) return intro + `Temos o ${VALORES.carro} disponível:\n• R$ ${VALORES.semanal}/semana (pagamento toda segunda até 18h)\n• Caução de R$ ${VALORES.caucao}\n• Para motorista de aplicativo, com CNH com EAR\n\nQuer fechar? Me diz pra quando você precisa e eu te passo os próximos passos.`;
-    return `Temos o ${VALORES.carro} disponível:\n• R$ ${VALORES.semanal}/semana (pagamento toda segunda até 18h)\n• Caução de R$ ${VALORES.caucao}\n• Para motorista de aplicativo, com CNH com EAR\n\nQuer fechar? Me diz pra quando você precisa.`;
+    const corpo = `Temos o ${VALORES.carro} disponível:\n• R$ ${VALORES.semanal}/semana (pagamento toda segunda até 18h)\n• Caução de R$ ${VALORES.caucao}\n• Para motorista de aplicativo, com CNH com EAR\n\nFicou alguma dúvida sobre os valores ou sobre como funciona? Pode perguntar à vontade.`;
+    if (ehPrimeira) return intro + corpo;
+    return corpo;
   }
 
   // Documentos
@@ -43,9 +49,9 @@ function responder(texto, nome = "amigo", ehPrimeira = true) {
     return `Para fechar preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo. Depois eu te envio o contrato para assinar no Gov.br.`;
   }
 
-  // Saudação
+  // Saudação - sem empurrar, só abre a conversa
   if (t.includes("oi") || t.includes("olá") || t.includes("ola") || t.includes("bom dia") || t.includes("boa tarde") || t.includes("boa noite")) {
-    if (ehPrimeira) return `Oi! Aqui é a Jade, da 2L Locação 😊 Você tem interesse em alugar um carro? Temos o BYD Dolphin Mini disponível.`;
+    if (ehPrimeira) return `Oi! Aqui é a Jade, da 2L Locação 😊 Me diz o que você tá procurando que eu te ajudo.`;
     return "Oi! Tudo bem? Me diz o que você precisa que eu já te ajudo.";
   }
 
