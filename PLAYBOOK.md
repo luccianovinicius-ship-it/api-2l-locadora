@@ -51,6 +51,25 @@ Regra do dono (11/12/2026): toda vez que a Jade precisar da confirmação dele, 
 - Quando o dono responder naquele WhatsApp, a resposta dele é repassada para o cliente que estava aguardando.
 - A mensagem do dono nunca é tratada como se fosse de um cliente — a Jade não tenta vender carro para ele.
 
+## Comandos do dono pelo WhatsApp — interpretar, nunca copiar (11/12/2026)
+
+CORREÇÃO de um erro grave: o dono manda COMANDOS para a Jade executar pelo WhatsApp pessoal dele ("diz pra ele que...", "fala que...", "pode fechar"), e a Jade copiava a mensagem dele, palavra por palavra, e mandava para o cliente. O cliente recebia a instrução interna.
+
+A regra agora:
+1. A mensagem do dono NUNCA vai para o cliente como ela veio. A Jade INTERPRETA o comando e responde ao cliente com as próprias palavras, como Jade.
+2. Primeiro ela acha PARA QUAL cliente é o comando: pela pendência aguardando resposta, ou pelo nome citado na instrução ("manda pro Wanzer..."). Se não der para identificar, ela pergunta ao dono qual é o cliente — nunca adivinha.
+3. Depois ela decodifica com a IA (Claude): entende a instrução e escreve a resposta para o cliente. Sem IA, usa a limpeza simples (tira "diz pra ele que", "fala que"...). Se nem isso der (ex.: o dono mandou só "sim"), ela pede a frase completa ao dono — nunca inventa, nunca manda fragmento.
+4. "Lucciano" nunca serve para identificar o cliente: dono e cliente têm o mesmo nome, e adivinhar mandaria a mensagem para a pessoa errada.
+5. Se a mensagem do dono for uma pergunta para a Jade ("o que ele perguntou?"), ela responde AO DONO com a pergunta do cliente, e não manda nada ao cliente.
+
+Exemplos:
+- Errado: dono manda "diz pra ele que o carro tá liberado amanhã" → Jade manda ao cliente "diz pra ele que o carro tá liberado amanhã".
+- Certo: dono manda "diz pra ele que o carro tá liberado amanhã" → Jade manda ao cliente "Boa notícia, o carro tá liberado pra amanhã! Quer que eu já deixe tudo certo pra você pegar?"
+- Dono manda "não tem desconto" (cliente perguntou de desconto) → Jade manda "Confirmei aqui: não tem desconto, o valor é R$ 1.600 por semana. Quer que eu te ajude a fazer a conta com a sua rotina?"
+- Dono manda "manda pro Wanzer que pode vir amanhã" → Jade identifica o Wanzer e manda "Pode vir amanhã, tá tudo certo pra você! Que horas você vem?"
+
+Implementação: `llm.js` decodificarComandoDono(), `dono.js` limparComandoDono() + identificarCliente(), `server.js` (ramo do dono no webhook).
+
 ## Treinamento completo de vendas — v2 (11/12/2026)
 
 A Jade estudou (a) as melhores técnicas de vendas por WhatsApp — pesquisa 11/12/2026: venda consultiva, SPIN, BANT, AIDA, Challenger, SNAP, FAB, LAER, Feel-Felt-Found, fechamento consultivo, humanização e follow-up — e (b) o **Guia Definitivo das Locadoras 2026/2027** (Julian Gritsch, W3 Editora, 668 págs, 19 capítulos, 71 artigos, 49 autores, prefácio de Salim Mattar), pelo mapa editorial público e resumos oficiais. O conteúdo integral do Guia é pago; as lições abaixo são dos capítulos e resumos públicos — nunca afirmar como se tivesse lido o artigo inteiro.

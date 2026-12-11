@@ -187,4 +187,74 @@ async function responderComIA(texto, nome, ehPrimeira, historico) {
   return null;
 }
 
-module.exports = { responderComIA, SYSTEM_PROMPT };
+
+// DECODIFICAR COMANDO DO DONO (11/12/2026) — CORREÇÃO DE UM ERRO GRAVE:
+// a Jade copiava a mensagem do dono e mandava para o cliente, palavra por
+// palavra ("diz pra ele que..."). O dono manda COMANDOS para a Jade executar;
+// a Jade precisa INTERPRETAR o comando e responder ao cliente com as próprias
+// palavras, como Jade. Nunca copia a mensagem do dono. Nunca diz "o dono disse",
+// nunca usa "diz pra ele", nunca menciona o superior ao cliente.
+const PROMPT_DECODE_DONO = `Você é a Jade, atendente da 2L Locação, falando com um cliente no WhatsApp.
+O dono da loja (seu superior) te mandou uma instrução no WhatsApp interno dele. Sua tarefa é ENTENDER a instrução e escrever a mensagem que VOCÊ deve enviar ao cliente, com as suas próprias palavras.
+Regras:
+- Escreva como a Jade: pt-BR informal e leve, mensagem curta (2 a 4 linhas por ideia), uma ideia por mensagem, sem textão.
+- Responda à pergunta do cliente usando a informação da instrução. Se a instrução for só "sim", "não", "pode" ou "ok", complete a resposta com base na pergunta do cliente.
+- Se a instrução for só "sim"/"não" e a resposta precisar de um valor ou condição que você NÃO sabe (ex.: valor de desconto), NÃO invente o detalhe: confirme a direção e diga que vai confirmar os detalhes e voltar rapidinho.
+- NUNCA copie as palavras do dono. NUNCA escreva "diz pra ele", "fala que", "o dono disse", "meu superior", "o LUCCIANO" ou qualquer linguagem de instrução interna.
+- NUNCA se apresente de novo — o cliente já está conversando com você.
+- Se a mensagem do dono NÃO for uma instrução ou resposta para o cliente (for uma pergunta para você, Jade, ou um recado interno), responda exatamente com a palavra NADA, só isso.`;
+
+async function decodificarComandoDono(instrucao, nomeCliente, perguntaCliente, historico) {
+  const contexto = `Cliente: ${nomeCliente || "cliente"}. Pergunta dele que estava aguardando resposta: "${perguntaCliente || "(não registrada)"}".`;
+  const msgs = [
+    { role: "user", content: `${contexto}\n\nInstrução do dono: "${instrucao}"\n\nEscreva agora a mensagem para o cliente:` },
+  ];
+  // 1º Claude
+  try {
+    const apiKey = process.env.ANTHROPIC_API_KEY || "";
+    if (apiKey) {
+      const modelo = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: modelo, max_tokens: 500, system: PROMPT_DECODE_DONO, messages: msgs }),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        const out = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+        if (out && !/^NADA\b/i.test(out)) {
+          console.log("Comando do dono decodificado pelo Claude.");
+          return out;
+        }
+        console.log("Comando do dono não era para o cliente (NADA).");
+        return null;
+      }
+      console.log("Claude falhou ao decodificar comando do dono:", r.status);
+    }
+  } catch (e) { console.log("Claude indisponível ao decodificar:", e.message); }
+  // 2º OpenAI
+  try {
+    const apiKey = process.env.OPENAI_API_KEY || "";
+    if (apiKey) {
+      const modelo = process.env.LLM_MODEL || "gpt-4o-mini";
+      const r = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: modelo, messages: [{ role: "system", content: PROMPT_DECODE_DONO }, ...msgs], temperature: 0.7, max_tokens: 300 }),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        const out = (data.choices?.[0]?.message?.content || "").trim();
+        if (out && !/^NADA\b/i.test(out)) {
+          console.log("Comando do dono decodificado pelo OpenAI.");
+          return out;
+        }
+        return null;
+      }
+    }
+  } catch (e) { console.log("OpenAI indisponível ao decodificar:", e.message); }
+  return null;
+}
+
+module.exports = { responderComIA, SYSTEM_PROMPT, decodificarComandoDono };
+

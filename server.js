@@ -6,7 +6,8 @@
 const express = require("express");
 const { responder } = require("./jade.js");
 const { acharNaoSei } = require("./playbook.js");
-const { responderComIA } = require("./llm.js");
+const { responderComIA, decodificarComandoDono } = require("./llm.js");
+const { limparComandoDono, identificarCliente } = require("./dono.js");
 const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
 const app = express();
@@ -156,16 +157,57 @@ app.post("/webhook", async (req, res) => {
     const telefone = (msg.key?.remoteJid || "").replace("@s.whatsapp.net", "");
     const nome = msg.pushName || "amigo";
     const textoBruto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
-    // Mensagem do DONO (resposta a uma confirmação): não é cliente, não vende nada para ele.
-    // Repassa a resposta dele para o cliente que estava aguardando, se houver pendência.
+    // Mensagem do DONO: não é cliente, não vende nada para ele.
+    // CORREÇÃO 11/12/2026 — o dono manda COMANDOS para a Jade executar
+    // ("diz pra ele que...", "fala que...", "pode fechar"). A Jade precisa
+    // INTERPRETAR o comando e responder ao cliente com as próprias palavras.
+    // Antes ela copiava a mensagem do dono, palavra por palavra, e mandava
+    // para o cliente — o cliente recebia a instrução interna. Nunca mais:
+    // 1) acha PARA QUAL cliente é o comando (pendência ou nome citado);
+    // 2) decodifica a instrução com a IA (Claude); 3) manda a resposta
+    // decodificada ao cliente. Sem IA, usa a limpeza simples; se nem isso
+    // der (ex.: só "sim"), pede a frase completa ao dono, sem inventar.
     if (telefone === DONO_TELEFONE) {
       console.log(`[DONO] ${nome}: ${textoBruto}`);
-      if (ultimaPendencia && textoBruto) {
-        const { telefoneCliente, pergunta } = ultimaPendencia;
-        ultimaPendencia = null;
-        await enviarEmPartes(telefoneCliente, textoBruto);
-        console.log(`Resposta do dono repassada para o cliente ${telefoneCliente} (pergunta: ${pergunta})`);
+      if (!textoBruto) return;
+      const citado = identificarCliente(textoBruto, conversas);
+      let alvo = null; // { telefoneCliente, pergunta, nomeCliente, historico }
+      if (citado && (!ultimaPendencia || citado.telefone !== ultimaPendencia.telefoneCliente)) {
+        const conv = conversas[citado.telefone] || {};
+        const ultimaPergunta = [...(conv.mensagens || [])].reverse().find((m) => m.de === "cliente");
+        alvo = { telefoneCliente: citado.telefone, pergunta: ultimaPergunta ? ultimaPergunta.texto : "", nomeCliente: citado.nome, historico: conv.mensagens || [] };
+      } else if (ultimaPendencia) {
+        const conv = conversas[ultimaPendencia.telefoneCliente] || {};
+        alvo = { telefoneCliente: ultimaPendencia.telefoneCliente, pergunta: ultimaPendencia.pergunta, nomeCliente: conv.nome || "amigo", historico: conv.mensagens || [] };
+        ultimaPendencia = null; // resolvida agora — devolvida abaixo se falhar
       }
+      if (!alvo) {
+        // Sem pendência e sem cliente identificado: só fala com o dono se parecer comando
+        if (/^(diz|fala|manda|responde|avisa|pergunta|pode|libera|confirma)\b/i.test(textoBruto.trim())) {
+          await avisarDono("Entendi! Pra qual cliente você quer que eu mande isso? Me diz o nome dele que eu mando certinho.");
+        }
+        return;
+      }
+      let respostaCliente = null;
+      try {
+        respostaCliente = await decodificarComandoDono(textoBruto, alvo.nomeCliente, alvo.pergunta, alvo.historico);
+      } catch (e) { console.log("Decodificação do comando falhou:", e.message); }
+      if (!respostaCliente) respostaCliente = limparComandoDono(textoBruto);
+      if (!respostaCliente) {
+        // Não deu para decodificar: se o dono fez uma pergunta, responde a ele
+        // com a pergunta do cliente; senão, pede a frase completa. A pendência volta.
+        if (alvo.pergunta && textoBruto.trim().endsWith("?")) {
+          await avisarDono(`Ele perguntou: "${alvo.pergunta}"`);
+        } else {
+          await avisarDono("Recebi! Só pra eu mandar certinho pro cliente, me diz a resposta completa que eu mando pra ele?");
+        }
+        if (alvo.pergunta) ultimaPendencia = { telefoneCliente: alvo.telefoneCliente, pergunta: alvo.pergunta, hora: new Date().toISOString() };
+        return;
+      }
+      const final = removerApresentacao(respostaCliente);
+      console.log(`Comando do dono decodificado para o cliente ${alvo.telefoneCliente}: "${final.slice(0, 150)}"`);
+      await enviarEmPartes(alvo.telefoneCliente, final);
+      console.log(`Comando do dono enviado ao cliente ${alvo.telefoneCliente}`);
       return;
     }
     const texto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
