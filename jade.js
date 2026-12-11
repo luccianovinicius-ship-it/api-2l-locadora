@@ -1,7 +1,7 @@
 // Jade - atendimento da 2L Locadora, versão conversa fluida + Playbook
 // Playbook completo em PLAYBOOK.md, versão código em playbook.js
 // Regra central: se está no playbook como NÃO SEI, a Jade NÃO inventa.
-// Ela confirma com o LUCCIANO, anota a pendência e mantém a conversa.
+// Ela conversa com o superior (sem dizer o nome ao cliente), anota a pendência e mantém a conversa.
 const { acharNaoSei, respostaNaoSei } = require("./playbook.js");
 
 // Jade - atendimento da 2L Locadora, versão conversa fluida
@@ -50,7 +50,7 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
 
   // --- PLAYBOOK: pergunta que a Jade NÃO sabe -> NÃO inventa ---
   // Desconto, mensal, 4 anos, seguro, km, recarga, multa, outro carro, venda...
-  // Ela confirma com o LUCCIANO, anota a pendência e mantém a conversa.
+  // Ela conversa com o superior (sem dizer o nome ao cliente), anota a pendência e mantém a conversa.
   const naoSei = acharNaoSei(texto);
   if (naoSei) return respostaNaoSei(naoSei.assunto, ehPrimeira, primeiroNome);
 
@@ -118,10 +118,10 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   }
 
   // --- Qualquer outra coisa: NÃO inventa ---
-  // Se parece pergunta e não está no playbook, confirma com o LUCCIANO.
+  // Se parece pergunta e não está no playbook, diz que vai conversar com o superior (sem dizer o nome).
   // Se não é pergunta, só puxa a conversa com algo que ela sabe.
   if (t.includes("?") || t.startsWith("como") || t.startsWith("quanto") || t.startsWith("qual") || t.startsWith("tem") || t.startsWith("pode") || t.startsWith("e se") || t.startsWith("o que")) {
-    return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu prefiro confirmar com o LUCCIANO pra não te passar informação errada.\n\nJá anotei aqui e vou confirmar rapidinho. Enquanto isso, me diz: você já trabalha com aplicativo ou tá começando agora?";
+    return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho. Enquanto isso, me diz: você já trabalha com aplicativo ou tá começando agora?";
   }
   if (ehPrimeira) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
   return "Entendi. Me conta um pouco mais o que você precisa, que eu te ajudo a ver o melhor jeito.";

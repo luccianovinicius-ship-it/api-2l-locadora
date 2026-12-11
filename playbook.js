@@ -1,7 +1,7 @@
 // Playbook da Jade - versão código
 // Baseado no briefing da 2L Locadora + PLAYBOOK.md
 // Regra central: se está aqui em NAO_SEI, a Jade NÃO inventa.
-// Ela confirma com o LUCCIANO, anota a pendência e mantém a conversa.
+// Ela conversa com o superior (LUCCIANO, sem dizer o nome ao cliente), anota a pendência e mantém a conversa.
 
 const NAO_SEI = [
   // cada item: palavras que o cliente usa -> assunto que a Jade não sabe
@@ -18,10 +18,10 @@ const NAO_SEI = [
 ];
 
 // Frase de fuga - sempre a mesma estrutura, nunca inventar:
-// 1. reconhece, 2. confirma com o LUCCIANO, 3. mantém a conversa com algo que ela sabe.
+// 1. reconhece, 2. diz que vai conversar com o superior (sem dizer o nome), 3. mantém a conversa com algo que ela sabe.
 function respostaNaoSei(assunto, ehPrimeira, nome) {
   const intro = ehPrimeira ? `Oi ${nome}! Aqui é a Jade, da 2L Locação 😊\n\n` : "";
-  return intro + `Boa pergunta, essa de ${assunto} eu prefiro confirmar com o LUCCIANO pra não te passar informação errada.\n\nJá anotei aqui e vou confirmar rapidinho. Enquanto isso, me diz: você já trabalha com aplicativo ou tá começando agora?`;
+  return intro + `Boa pergunta, essa de ${assunto} eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho. Enquanto isso, me diz: você já trabalha com aplicativo ou tá começando agora?`;
 }
 
 function acharNaoSei(texto) {
