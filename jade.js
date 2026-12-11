@@ -75,10 +75,12 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   const ultimaJade = [...(historico || [])].reverse().find((m) => m.de === "jade");
   const pediuEndereco = ultimaJade && (ultimaJade.texto.includes("qual bairro você está") || ultimaJade.texto.includes("manda seu endereço"));
   const bairros = ["flores", "chapada", "centro", "raiz", "planalto", "cachoeirinha", "adrian", "djalma", "nilton", "tef", "lindoso", "cidade nova", "parque 10", "parque dez", "constantinopla", "são jorge", "sao jorge"];
-  if (pediuEndereco || bairros.some((b) => t.includes(b))) {
-    // Só trata como endereço de recarga se a conversa era sobre recarga
-    // ou se ele disse "moro / estou / estiver" com um bairro.
-    const eraRecarga = pediuEndereco || t.includes("moro") || t.includes("estou") || t.includes("estiver") || t.includes("estiver");
+  const temBairro = bairros.some((b) => t.includes(b));
+  if (pediuEndereco || temBairro) {
+    // Só trata como endereço de recarga se tem bairro no texto,
+    // ou se é uma resposta curta sem pergunta (ex: "Flores", "Av. X, 123").
+    // Se ele perguntou outra coisa (desconto, valor...), NÃO é endereço.
+    const eraRecarga = temBairro || (pediuEndereco && !t.includes("?") && t.length < 80 && !t.includes("desconto") && !t.includes("valor") && !t.includes("pre") && !t.includes("cau") && !t.includes("quanto"));
     if (eraRecarga) {
       const lista = buscarMaisProximo(t);
       return "Achei esses mais próximos de você em Manaus:\n\n" + formatarEstacoes(lista, texto);

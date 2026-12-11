@@ -5,6 +5,7 @@
 
 const express = require("express");
 const { responder } = require("./jade.js");
+const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
 const app = express();
 app.use(express.json());
@@ -26,6 +27,21 @@ function exigirToken(req, res, next) {
   return res.status(401).json({ erro: "Falta a chave (API_TOKEN)" });
 }
 
+// Envia em várias mensagens curtas, como gente no WhatsApp,
+// em vez de um textão numa só. Uma ideia por mensagem, com pausa curta.
+async function enviarEmPartes(telefone, texto) {
+  const partes = dividirEmMensagens(texto);
+  for (let i = 0; i < partes.length; i++) {
+    await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify({ number: String(telefone), text: partes[i] }),
+    });
+    if (i < partes.length - 1) await esperar(900);
+  }
+  return partes.length;
+}
+
 // Memória simples das conversas (depois vira banco, se precisar)
 const conversas = {};
 
@@ -40,13 +56,8 @@ app.post("/enviar", exigirToken, async (req, res) => {
   if (!telefone || !mensagem) return res.status(400).json({ erro: "Falta telefone ou mensagem" });
 
   try {
-    const r = await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
-      body: JSON.stringify({ number: String(telefone), text: mensagem }),
-    });
-    const data = await r.json().catch(() => ({}));
-    res.json({ ok: r.ok, enviado: r.ok, resposta: data });
+    const n = await enviarEmPartes(telefone, mensagem);
+    res.json({ ok: true, enviado: true, mensagens: n });
   } catch (e) {
     res.status(500).json({ ok: false, erro: "Não consegui falar com o WhatsApp: " + e.message });
   }
@@ -93,13 +104,9 @@ app.post("/webhook", async (req, res) => {
       console.log(`PENDÊNCIA para LUCCIANO - ${telefone}: ${texto}`);
     }
 
-    // Envia a resposta de volta pelo WhatsApp
-    await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
-      body: JSON.stringify({ number: telefone, text: resposta }),
-    });
-    console.log(`Jade respondeu para ${telefone} em segundos`);
+    // Envia a resposta de volta pelo WhatsApp, em várias mensagens curtas
+    const n = await enviarEmPartes(telefone, resposta);
+    console.log(`Jade respondeu para ${telefone} em ${n} mensagem(ns)`);
   } catch (e) {
     console.log("Erro no webhook:", e.message);
   }
