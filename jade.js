@@ -124,6 +124,20 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   const naoSei = acharNaoSei(texto);
   if (naoSei) return respostaNaoSei(naoSei.assunto, ehPrimeira, primeiroNome);
 
+  // --- OBJEÇÕES com empatia (LAER leve, fallback sem IA) ---
+  // Preço alto: reconhece, sentir-sentiu-descobriu, conta dos 3 dias
+  if (t.includes("caro") || (t.includes("muito") && (t.includes("semana") || t.includes("valor") || t.includes("preço") || t.includes("preco"))) || t.includes("pesado") || t.includes("salgado") || t.includes("tá alto") || t.includes("ta alto")) {
+    return "Entendo, R$ 1.600 por semana pesa no planejamento, faz sentido você pensar bem.\n\nOutros motoristas me falaram a mesma coisa no começo — e o que eles me contaram depois é que, sem a gasolina, a conta da semana mudou pra eles. Na média de R$ 500 a R$ 600 por dia, o aluguel equivale a uns 3 dias de trabalho na semana.\n\nQuer que eu te ajude a fazer essa conta com a sua rotina?";
+  }
+  // Caução alta: reconhece e escala ao superior, sem prometer
+  if ((t.includes("caução") || t.includes("caucao")) && (t.includes("alta") || t.includes("muito") || t.includes("pesado") || t.includes("não tenho") || t.includes("nao tenho"))) {
+    return "Entendo perfeitamente, é um valor alto mesmo, e é normal estranhar.\n\nO que eu posso fazer é conversar com meu superior sobre a sua situação — não posso te prometer nada diferente agora, tá?\n\nMe diz como você tava pensando em organizar esse valor, pra eu levar a conversa certinha pra ele?";
+  }
+  // Sinal de compra: pergunta de prazo/início ou "o que precisa pra pegar" -> próximo passo
+  if (t.includes("quando posso pegar") || t.includes("quando começo") || t.includes("quando comeco") || t.includes("como faço pra pegar") || t.includes("como faco pra pegar") || t.includes("o que precisa pra pegar") || t.includes("o que precisa para pegar") || t.includes("posso pegar quando") || t.includes("começa quando") || t.includes("comeca quando")) {
+    return "Pra pegar o carro você precisa de RG e CPF, CNH com EAR, comprovante de endereço e o cadastro ativo no app, mais a caução.\n\nQuer que eu já deixe seu cadastro adiantado? E me diz: você prefere começar já na próxima segunda ou na outra?";
+  }
+
   // --- Caução, pergunta específica: responde SÓ a caução, não repete tudo ---
   if (t.includes("caução") || t.includes("caucao") || t.includes("depósito") || t.includes("deposito") || t.includes("garantia")) {
     if (jaCaucao) return "Isso mesmo, R$ 9.000.";
@@ -202,7 +216,10 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   }
 
   // --- Negação / "ainda não", "deixa pra depois" ---
-  if (t.includes("ainda não") || t.includes("ainda nao") || t.includes("deixa pra depois") || t.includes("deixa para depois") || t.includes("vou pensar") || t.includes("depois eu falo")) {
+  if (t.includes("vou pensar") || t.includes("depois eu falo") || t.includes("vou ver") || t.includes("deixa eu pensar")) {
+    return "Claro, pensa com calma, tá?\n\nSó pra eu te ajudar melhor: ficou algum ponto em aberto — o valor, a caução, ou a CNH? Se for algum desses, a gente resolve junto.";
+  }
+  if (t.includes("ainda não") || t.includes("ainda nao") || t.includes("deixa pra depois") || t.includes("deixa para depois")) {
     return "Sem pressa, fica tranquilo. Quando quiser, é só me chamar aqui.";
   }
 
