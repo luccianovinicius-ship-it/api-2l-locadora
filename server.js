@@ -8,6 +8,7 @@ const { responder } = require("./jade.js");
 const { acharNaoSei } = require("./playbook.js");
 const { responderComIA, decodificarComandoDono } = require("./llm.js");
 const { limparComandoDono, identificarCliente } = require("./dono.js");
+const { transcreverAudioMensagem, extrairAudio } = require("./audio.js");
 const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
 const app = express();
@@ -156,7 +157,20 @@ app.post("/webhook", async (req, res) => {
 
     const telefone = (msg.key?.remoteJid || "").replace("@s.whatsapp.net", "");
     const nome = msg.pushName || "amigo";
-    const textoBruto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+    // Texto — ou transcrição, se for áudio. A Jade entende mensagem de voz:
+    // baixa o áudio, transcreve com Whisper e responde ao texto transcrito.
+    let texto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+    if (!texto) {
+      const transcricao = await transcreverAudioMensagem(msg);
+      if (transcricao) {
+        texto = transcricao;
+      } else if (extrairAudio(msg)) {
+        // Era áudio, mas não deu para ouvir: pede texto, sem inventar resposta
+        await enviarEmPartes(telefone, "Não consegui ouvir seu áudio agora, pode mandar em texto? 😊");
+        return;
+      }
+    }
+    if (!texto || !telefone) return;
     // Mensagem do DONO: não é cliente, não vende nada para ele.
     // CORREÇÃO 11/12/2026 — o dono manda COMANDOS para a Jade executar
     // ("diz pra ele que...", "fala que...", "pode fechar"). A Jade precisa
@@ -168,9 +182,9 @@ app.post("/webhook", async (req, res) => {
     // decodificada ao cliente. Sem IA, usa a limpeza simples; se nem isso
     // der (ex.: só "sim"), pede a frase completa ao dono, sem inventar.
     if (telefone === DONO_TELEFONE) {
-      console.log(`[DONO] ${nome}: ${textoBruto}`);
-      if (!textoBruto) return;
-      const citado = identificarCliente(textoBruto, conversas);
+      console.log(`[DONO] ${nome}: ${texto}`);
+      if (!texto) return;
+      const citado = identificarCliente(texto, conversas);
       let alvo = null; // { telefoneCliente, pergunta, nomeCliente, historico }
       if (citado && (!ultimaPendencia || citado.telefone !== ultimaPendencia.telefoneCliente)) {
         const conv = conversas[citado.telefone] || {};
@@ -183,20 +197,20 @@ app.post("/webhook", async (req, res) => {
       }
       if (!alvo) {
         // Sem pendência e sem cliente identificado: só fala com o dono se parecer comando
-        if (/^(diz|fala|manda|responde|avisa|pergunta|pode|libera|confirma)\b/i.test(textoBruto.trim())) {
+        if (/^(diz|fala|manda|responde|avisa|pergunta|pode|libera|confirma)\b/i.test(texto.trim())) {
           await avisarDono("Entendi! Pra qual cliente você quer que eu mande isso? Me diz o nome dele que eu mando certinho.");
         }
         return;
       }
       let respostaCliente = null;
       try {
-        respostaCliente = await decodificarComandoDono(textoBruto, alvo.nomeCliente, alvo.pergunta, alvo.historico);
+        respostaCliente = await decodificarComandoDono(texto, alvo.nomeCliente, alvo.pergunta, alvo.historico);
       } catch (e) { console.log("Decodificação do comando falhou:", e.message); }
-      if (!respostaCliente) respostaCliente = limparComandoDono(textoBruto);
+      if (!respostaCliente) respostaCliente = limparComandoDono(texto);
       if (!respostaCliente) {
         // Não deu para decodificar: se o dono fez uma pergunta, responde a ele
         // com a pergunta do cliente; senão, pede a frase completa. A pendência volta.
-        if (alvo.pergunta && textoBruto.trim().endsWith("?")) {
+        if (alvo.pergunta && texto.trim().endsWith("?")) {
           await avisarDono(`Ele perguntou: "${alvo.pergunta}"`);
         } else {
           await avisarDono("Recebi! Só pra eu mandar certinho pro cliente, me diz a resposta completa que eu mando pra ele?");
@@ -210,9 +224,6 @@ app.post("/webhook", async (req, res) => {
       console.log(`Comando do dono enviado ao cliente ${alvo.telefoneCliente}`);
       return;
     }
-    const texto = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
-    if (!texto || !telefone) return;
-
     console.log(`[${new Date().toLocaleString("pt-BR")}] ${nome} (${telefone}): ${texto}`);
 
     // Guarda na memória

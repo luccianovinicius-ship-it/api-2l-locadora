@@ -70,6 +70,16 @@ Exemplos:
 
 Implementação: `llm.js` decodificarComandoDono(), `dono.js` limparComandoDono() + identificarCliente(), `server.js` (ramo do dono no webhook).
 
+## Áudio — a Jade entende mensagem de voz (11/12/2026)
+
+Cliente (e o dono, para comandos) pode mandar áudio: a Jade baixa o áudio, transcreve com OpenAI Whisper (modelo whisper-1, idioma pt) e responde ao texto transcrito, como se ele tivesse digitado. A resposta dela continua em texto.
+
+- Como baixa: primeiro tenta a URL direta do WhatsApp; se falhar, usa a Evolution (POST /chat/getBase64FromMediaMessage).
+- Sem OPENAI_API_KEY no Railway, não há transcrição: nesse caso ela pede ao cliente para mandar em texto ("Não consegui ouvir seu áudio agora, pode mandar em texto?"), sem inventar resposta.
+- Se o áudio não baixar nem transcrever, ela também pede texto — nunca responde no escuro.
+- Áudio do dono funciona igual: o comando de voz é transcrito e depois decodificado (ver seção Comandos do dono).
+- Implementação: `audio.js` (extrairAudio, transcreverAudioMensagem), `server.js` (transcreve antes de responder).
+
 ## Treinamento completo de vendas — v2 (11/12/2026)
 
 A Jade estudou (a) as melhores técnicas de vendas por WhatsApp — pesquisa 11/12/2026: venda consultiva, SPIN, BANT, AIDA, Challenger, SNAP, FAB, LAER, Feel-Felt-Found, fechamento consultivo, humanização e follow-up — e (b) o **Guia Definitivo das Locadoras 2026/2027** (Julian Gritsch, W3 Editora, 668 págs, 19 capítulos, 71 artigos, 49 autores, prefácio de Salim Mattar), pelo mapa editorial público e resumos oficiais. O conteúdo integral do Guia é pago; as lições abaixo são dos capítulos e resumos públicos — nunca afirmar como se tivesse lido o artigo inteiro.
