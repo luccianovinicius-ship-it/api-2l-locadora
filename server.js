@@ -44,7 +44,11 @@ async function enviarEmPartes(telefone, texto) {
 }
 
 // Memória simples das conversas (depois vira banco, se precisar)
-const conversas = {};
+const fs = require("fs");
+const ARQUIVO_CONVERSAS = "./conversas.json";
+let conversas = {};
+try { if (fs.existsSync(ARQUIVO_CONVERSAS)) conversas = JSON.parse(fs.readFileSync(ARQUIVO_CONVERSAS, "utf8")); } catch (e) { console.log("Não consegui carregar conversas salvas, começando do zero."); }
+function salvarConversas() { try { fs.writeFileSync(ARQUIVO_CONVERSAS, JSON.stringify(conversas)); } catch (e) {} }
 
 // 1. Saúde - pra saber se a API está no ar
 app.get("/", (req, res) => res.json({ ok: true, servico: "API 2L Locadora - Jade", status: "no ar" }));
@@ -107,6 +111,7 @@ app.post("/webhook", async (req, res) => {
     // Pausa humana antes da primeira mensagem: 4 a 10 segundos
     await esperar(4000 + Math.floor(Math.random() * 6000));
     conversas[telefone].mensagens.push({ de: "jade", texto: resposta, hora: new Date().toISOString() });
+    salvarConversas();
     // Playbook: se a Jade disse que vai conversar com o superior,
     // anota a pendência para ele responder depois.
     if (resposta.includes("conversar com meu superior")) {

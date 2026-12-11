@@ -57,7 +57,8 @@ const FECHO_LEVE = [
 function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   const t = (texto || "").toLowerCase().trim();
   const primeiroNome = (nome || "amigo").split(" ")[0];
-  const intro = ehPrimeira ? `Oi ${primeiroNome}! Aqui é a Jade, da 2L Locação 😊\n\n` : "";
+  const jaConversouAntes = (historico || []).length > 0;
+  const intro = (ehPrimeira && !jaConversouAntes) ? `Oi ${primeiroNome}! Aqui é a Jade, da 2L Locação 😊\n\n` : "";
   const jaPreco = jaDisse(historico, "R$ 1600") || jaDisse(historico, "R$ 1.600");
   const jaCaucao = jaDisse(historico, "Caução de R$") || jaDisse(historico, "caução é de R$");
 
@@ -197,7 +198,8 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
 
   // --- Saudação ---
   if (t.includes("oi") || t.includes("olá") || t.includes("ola") || t.includes("bom dia") || t.includes("boa tarde") || t.includes("boa noite")) {
-    if (ehPrimeira) return `Oi! Aqui é a Jade, da 2L Locação 😊 Me diz o que você tá procurando que eu te ajudo.`;
+    if (ehPrimeira && !jaConversouAntes) return `Oi! Aqui é a Jade, da 2L Locação 😊 Me diz o que você tá procurando que eu te ajudo.`;
+    return "Me diz o que você tá procurando que eu te ajudo.";
     return "Oi! Tudo bem? O que você precisa?";
   }
 
@@ -207,7 +209,8 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   if (t.includes("?") || t.startsWith("como") || t.startsWith("quanto") || t.startsWith("qual") || t.startsWith("tem") || t.startsWith("pode") || t.startsWith("e se") || t.startsWith("o que")) {
     return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho. Enquanto isso, " + escolher(PERGUNTA_APP).toLowerCase();
   }
-  if (ehPrimeira) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
+  if (ehPrimeira && !jaConversouAntes) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
+  return "Pode me dizer o que você precisa?";
   return "Entendi. Me conta um pouco mais o que você precisa, que eu te ajudo a ver o melhor jeito.";
 }
 
