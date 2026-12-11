@@ -32,6 +32,28 @@ function jaDisse(historico, trecho) {
   return (historico || []).some((m) => m.de === "jade" && m.texto.includes(trecho));
 }
 
+// Humanizar: nunca repetir sempre a mesma frase. Escolhe uma variação.
+// Assim a conversa não fica robotizada, cada resposta sai um pouco diferente.
+function escolher(lista) {
+  return lista[Math.floor(Math.random() * lista.length)];
+}
+const PERGUNTA_APP = [
+  "Você já trabalha com aplicativo ou tá começando agora?",
+  "É pra trabalhar com app, né?",
+  "Você já roda com app ou vai começar agora?",
+];
+const PERGUNTA_QUANDO = [
+  "Pra quando você tá pensando em precisar do carro?",
+  "E quando você ia precisar dele?",
+  "Tá precisando pra quando, mais ou menos?",
+];
+const FECHO_LEVE = [
+  "Me diz se ficou alguma dúvida, tá?",
+  "Qualquer coisa pode perguntar, tá?",
+  "Se tiver mais alguma dúvida, pode falar.",
+  "",
+];
+
 function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   const t = (texto || "").toLowerCase().trim();
   const primeiroNome = (nome || "amigo").split(" ")[0];
@@ -41,12 +63,12 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
 
   // --- Não trabalhamos com aeronave ---
   if (t.includes("aeronave") || t.includes("avião") || t.includes("aviao") || t.includes("helicóptero") || t.includes("helicoptero")) {
-    return (ehPrimeira ? intro : "") + "A gente só trabalha com carro, aeronave a gente não tem. O que a gente tem é o BYD Dolphin Mini, quer que eu te explique como funciona o aluguel dele?";
+    return (ehPrimeira ? intro : "") + "A gente só trabalha com carro, aeronave a gente não tem não. O que a gente tem é o BYD Dolphin Mini, quer que eu te explique como funciona o aluguel dele?";
   }
 
   // --- Fechar: SÓ quando o cliente diz que quer fechar / alugar ---
   if (t.includes("quero fechar") || t.includes("quero alugar") || t.includes("vamos fechar") || t.includes("pode fechar") || t.includes("fechar com você") || t.includes("fechar com voce")) {
-    return "Perfeito, vamos fechar então. Pra isso eu preciso de:\n• RG e CPF\n• CNH válida com EAR\n• Comprovante de endereço\n• Cadastro ativo no app de motorista\n\nPode me mandar as fotos aqui mesmo? Depois eu te envio o contrato para assinar no Gov.br.";
+    return "Perfeito, vamos fechar então.\n\nPra isso eu vou precisar de umas coisinhas: RG e CPF, CNH válida com EAR, comprovante de endereço e o cadastro ativo no app.\n\nPode me mandar as fotos aqui mesmo? Depois eu te envio o contrato pra assinar no Gov.br.";
   }
 
   // --- RECARGA: agora a Jade SABE, com base na internet / manual ---
@@ -95,54 +117,54 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
 
   // --- Caução, pergunta específica: responde SÓ a caução, não repete tudo ---
   if (t.includes("caução") || t.includes("caucao") || t.includes("depósito") || t.includes("deposito") || t.includes("garantia")) {
-    if (jaCaucao) return "É isso mesmo, R$ 9.000 de caução. Quer saber mais alguma coisa sobre ela, ou sobre o carro?";
-    return "A caução é de R$ 9.000, é o valor de garantia do carro. Ela é paga no fechamento, junto com a primeira semana. Ficou alguma dúvida sobre ela?";
+    if (jaCaucao) return "Isso mesmo, R$ 9.000.";
+    return "A caução é R$ 9.000, é a garantia do carro. Paga no fechamento, junto com a primeira semana.";
   }
 
   // --- Pagamento: responde SÓ o pagamento ---
   if (t.includes("como paga") || t.includes("como pago") || t.includes("pagamento") || t.includes("pix") || t.includes("quando paga") || t.includes("toda segunda") || t.includes("segunda-feira")) {
-    return "O pagamento é semanal, toda segunda até as 18h, via Pix. É sempre da semana que passou, tá? Quer saber mais alguma coisa?";
+    return "É semanal, toda segunda até 18h, via Pix. É da semana que passou, tá?";
   }
 
   // --- Prazo / quanto tempo ---
   if (t.includes("quanto tempo") || t.includes("por quanto tempo") || t.includes("prazo") || t.includes("duração") || t.includes("duracao") || t.includes("mês") || t.includes("meses") || t.includes("semanas")) {
-    return "O aluguel é semanal, então você fica o tempo que precisar, renovando semana a semana. Me diz, você tá pensando em ficar por quanto tempo, mais ou menos?";
+    return "É semanal, você fica o tempo que precisar, renovando semana a semana. Tá pensando em ficar por quanto tempo, mais ou menos?";
   }
 
   // --- CNH / EAR ---
   if (t.includes("cnh") || t.includes("ear") || t.includes("habilitação") || t.includes("habilitacao") || t.includes("carteira")) {
     if (t.includes("não tenho") || t.includes("nao tenho") || t.includes("sem cnh")) {
-      return "Entendi. Pra alugar, a CNH com EAR é obrigatória, tem que ser a sua mesmo. Assim que você tirar a sua, a gente fecha na hora, tá? Quer que eu te avise de alguma coisa enquanto isso?";
+      return "Entendi. Pra alugar a CNH com EAR é obrigatória, e tem que ser a sua mesmo. Assim que você tirar a sua, a gente fecha na hora, tá?";
     }
-    return "Isso, a CNH precisa estar válida e com EAR, que é a observação para trabalhar com aplicativo. A sua já tem EAR?";
+    return "Isso, tem que estar válida e com EAR, que é a observação pra trabalhar com aplicativo. A sua já tem?";
   }
 
   // --- Documentos (pergunta genérica, sem dizer que quer fechar ainda) ---
   if (t.includes("documento") || t.includes("precisa de que") || t.includes("o que precisa")) {
-    return "Pra alugar, a gente pede RG e CPF, CNH com EAR, comprovante de endereço e o cadastro ativo no app. Quer que eu te explique algum deles melhor?";
+    return "Pra alugar a gente pede RG e CPF, CNH com EAR, comprovante de endereço e o cadastro ativo no app. Quer que eu te explique algum deles?";
   }
 
   // --- Endereço / localização ---
   if (t.includes("localiza") || t.includes("onde fica") || t.includes("endereço") || t.includes("endereco") || t.includes("onde vocês") || t.includes("onde voces")) {
-    return `A gente fica na ${VALORES.endereco}.\n\nAntes de você vir, quer que eu te explique rapidinho como funciona? Aí você já vem sabendo tudo.`;
+    return `A gente fica na ${VALORES.endereco}.\n\nAntes de você vir, quer que eu te explique rapidinho como funciona?`;
   }
 
   // --- Preço geral: responde uma vez. Se já disse, não repete o bloco. ---
   if (t.includes("valor") || t.includes("preço") || t.includes("preco") || t.includes("quanto") || t.includes("como funciona") || t.includes("aluguel") || t.includes("alugar") || t.includes("disponível") || t.includes("disponivel")) {
-    if (jaPreco) return "É aquele valor que te passei, R$ 1.600 por semana. Quer que eu detalhe alguma parte, tipo a caução ou o pagamento?";
-    return intro + `Temos o ${VALORES.carro} disponível, por R$ ${VALORES.semanal} por semana.\n\nA caução é de R$ ${VALORES.caucao}. O pagamento é toda segunda até 18h.\n\nMe diz, você já trabalha com aplicativo ou tá começando agora?`;
+    if (jaPreco) return "É aquele mesmo, R$ 1.600 por semana. Quer que eu detalhe alguma parte?";
+    return intro + `O ${VALORES.carro} tá R$ ${VALORES.semanal} por semana.\n\nA caução é R$ ${VALORES.caucao}, e o pagamento é toda segunda até 18h.\n\n${escolher(PERGUNTA_APP)}`;
   }
 
   // --- Confirmação / "entendi", "ok", "certo", "sim" ---
   // Não repete nada. Puxa a conversa com UMA pergunta natural.
   if (/^(sim|isso|certo|entendi|ok|beleza|blz|pode ser|show|ótimo|otimo|perfeito|entendido)\b/.test(t) || t === "sim" || t === "ok") {
-    if (!jaPreco) return "Perfeito! Me diz, você tá procurando o carro pra trabalhar com aplicativo, ou pra uso pessoal?";
-    return "Beleza! E pra quando você tá pensando em precisar do carro?";
+    if (!jaPreco) return "Show! Tá procurando pra trabalhar com aplicativo, ou pra uso pessoal?";
+    return escolher(["Beleza!", "Show!", "Entendi!"]) + " " + escolher(PERGUNTA_QUANDO);
   }
 
   // --- Negação / "ainda não", "deixa pra depois" ---
   if (t.includes("ainda não") || t.includes("ainda nao") || t.includes("deixa pra depois") || t.includes("deixa para depois") || t.includes("vou pensar") || t.includes("depois eu falo")) {
-    return "Sem pressa, fica tranquilo. Quando quiser, é só me chamar aqui que eu te ajudo. Quer que eu te lembre de alguma coisa, ou prefere falar depois?";
+    return "Sem pressa, fica tranquilo. Quando quiser, é só me chamar aqui.";
   }
 
   // --- Agradecimento ---
@@ -153,14 +175,14 @@ function responder(texto, nome = "amigo", ehPrimeira = true, historico = []) {
   // --- Saudação ---
   if (t.includes("oi") || t.includes("olá") || t.includes("ola") || t.includes("bom dia") || t.includes("boa tarde") || t.includes("boa noite")) {
     if (ehPrimeira) return `Oi! Aqui é a Jade, da 2L Locação 😊 Me diz o que você tá procurando que eu te ajudo.`;
-    return "Oi! Tudo bem? Me diz o que você precisa que eu já te ajudo.";
+    return "Oi! Tudo bem? O que você precisa?";
   }
 
   // --- Qualquer outra coisa: NÃO inventa ---
   // Se parece pergunta e não está no playbook, diz que vai conversar com o superior (sem dizer o nome).
   // Se não é pergunta, só puxa a conversa com algo que ela sabe.
   if (t.includes("?") || t.startsWith("como") || t.startsWith("quanto") || t.startsWith("qual") || t.startsWith("tem") || t.startsWith("pode") || t.startsWith("e se") || t.startsWith("o que")) {
-    return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho. Enquanto isso, me diz: você já trabalha com aplicativo ou tá começando agora?";
+    return (ehPrimeira ? intro : "") + "Boa pergunta, essa eu vou conversar com meu superior pra não te passar informação errada.\n\nJá anotei aqui e vou conversar com ele rapidinho. Enquanto isso, " + escolher(PERGUNTA_APP).toLowerCase();
   }
   if (ehPrimeira) return intro + "Pode me dizer o que você precisa? Se quiser, já te explico como funciona o aluguel do nosso BYD Dolphin Mini.";
   return "Entendi. Me conta um pouco mais o que você precisa, que eu te ajudo a ver o melhor jeito.";

@@ -5,6 +5,7 @@
 
 const express = require("express");
 const { responder } = require("./jade.js");
+const { responderComIA } = require("./llm.js");
 const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
 const app = express();
@@ -37,7 +38,7 @@ async function enviarEmPartes(telefone, texto) {
       headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
       body: JSON.stringify({ number: String(telefone), text: partes[i] }),
     });
-    if (i < partes.length - 1) await esperar(900);
+    if (i < partes.length - 1) await esperar(1500 + Math.floor(Math.random() * 1500)); // 1,5 a 3s entre mensagens, como quem digita
   }
   return partes.length;
 }
@@ -92,9 +93,19 @@ app.post("/webhook", async (req, res) => {
     const ehPrimeira = !conversas[telefone].mensagens.some((m) => m.de === "jade");
     conversas[telefone].mensagens.push({ de: "cliente", texto, hora: new Date().toISOString() });
 
-    // Jade responde - passa o histórico para ela lembrar o que já disse
-    // e não repetir o mesmo bloco, desenvolvendo a conversa.
-    const resposta = responder(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
+    // Jade responde - primeiro tenta a IA de verdade (processa a mensagem,
+    // entende contexto, varia a forma de falar). Sem chave, cai para as regras.
+    // O usuário autorizou até 30 segundos para responder, para ficar mais humano:
+    // espera um pouco antes de responder, como quem leu, pensou e digitou.
+    let resposta = null;
+    try {
+      resposta = await responderComIA(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
+    } catch (e) {
+      console.log("LLM indisponível, usando regras:", e.message);
+    }
+    if (!resposta) resposta = responder(texto, nome.split(" ")[0], ehPrimeira, conversas[telefone].mensagens);
+    // Pausa humana antes da primeira mensagem: 4 a 10 segundos
+    await esperar(4000 + Math.floor(Math.random() * 6000));
     conversas[telefone].mensagens.push({ de: "jade", texto: resposta, hora: new Date().toISOString() });
     // Playbook: se a Jade disse que vai conversar com o superior,
     // anota a pendência para ele responder depois.
