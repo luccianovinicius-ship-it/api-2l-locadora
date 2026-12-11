@@ -10,7 +10,7 @@ Se algo não está aqui, a Jade **não inventa**. Ela diz ao cliente que vai con
 
 A versão por regras era robotizada porque só fazia "se contém X, responde Y". Ela não entendia o sentido, não lembrava o contexto e repetia sempre a mesma frase.
 
-Desde 11/12/2026, quando `OPENAI_API_KEY` está configurada no Railway, a Jade usa IA de verdade (`llm.js`):
+Desde 11/12/2026, quando `ANTHROPIC_API_KEY` está configurada no Railway, a Jade usa IA de verdade — **Claude Haiku 5.5** (`llm.js`, modelo `claude-haiku-5-5`, US$ 0,10 / US$ 0,50 por milhão de tokens). Sem ela, tenta OpenAI (`OPENAI_API_KEY`, gpt-4o-mini) como reserva:
 - Lê a mensagem inteira + o histórico e entende o sentido, mesmo com erro de digitação, abreviação ou mudança de assunto
 - Responde com base neste playbook, em pt-BR informal de Manaus, variando a forma de falar
 - Não repete o mesmo bloco, não termina toda mensagem com a mesma pergunta, não se apresenta de novo
@@ -18,7 +18,7 @@ Desde 11/12/2026, quando `OPENAI_API_KEY` está configurada no Railway, a Jade u
 
 **Tempo de resposta:** o dono autorizou até 30 segundos. A Jade espera de 4 a 10 segundos antes da primeira mensagem, e 1,5 a 3 segundos entre as mensagens, como quem leu, pensou e digitou. Não responde em 1 segundo como robô.
 
-**Para ligar a IA:** colocar `OPENAI_API_KEY` (chave da OpenAI, modelo padrão gpt-4o-mini) nas variáveis do Railway. Sem expor a chave no chat, no GitHub ou na memória.
+**Para ligar a IA:** colocar `ANTHROPIC_API_KEY` (chave da Anthropic, console.anthropic.com) nas variáveis do Railway. Modelo padrão `claude-haiku-5-5`. Sem expor a chave no chat, no GitHub ou na memória.
 
 ## Regra de ouro — várias mensagens curtas, não um textão
 

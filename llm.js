@@ -1,21 +1,15 @@
-// Jade com IA de verdade — processa a mensagem, não só palavra-chave
+// Jade com IA de verdade — Claude Haiku primeiro, ChatGPT como reserva
 //
-// Por que a versão por regras era robotizada:
-// ela só fazia "se contém X, responde Y". Não entendia contexto,
-// não lembrava o sentido da conversa, repetia sempre a mesma frase
-// e respondia na hora, sem pensar. Humano não fala assim.
+// Escolha do dono (11/12/2026): Claude Haiku, porque fala português
+// mais natural, é mais cuidadoso e não inventa. Modelo: claude-haiku-5-5
+// Custo: US$ 0,10 / milhão de tokens de entrada, US$ 0,50 de saída.
+// Chave: ANTHROPIC_API_KEY no Railway. Sem ela, tenta OpenAI
+// (OPENAI_API_KEY, gpt-4o-mini). Sem nenhuma, retorna null e o
+// servidor cai para as regras (jade.js), para nunca ficar fora do ar.
 //
-// Agora, quando OPENAI_API_KEY está configurada no Railway:
-// 1. A mensagem do cliente + todo o histórico vão para o modelo
-// 2. O modelo responde com base no playbook (fatos da 2L), em pt-BR
-//    informal de Manaus, fluido, variando a forma de falar
-// 3. Sem chave, cai de volta para a versão por regras (jade.js),
-//    para a API nunca ficar fora do ar.
-//
-// Modelo padrão: gpt-4o-mini (barato e rápido). Troca com LLM_MODEL.
 // Tempo: o usuário autorizou até 30 segundos para responder.
-// A gente usa esse tempo: espera um pouco antes de responder,
-// como quem leu, pensou e digitou — não responde em 1 segundo.
+// O servidor espera 4-10s antes da primeira mensagem, como quem
+// leu, pensou e digitou — não responde em 1 segundo como robô.
 
 const SYSTEM_PROMPT = `Você é a Jade, atendente da 2L Locação, locadora de carros elétricos em Manaus/AM. Você fala no WhatsApp, como uma pessoa de verdade, em pt-BR informal e leve.
 
@@ -52,37 +46,94 @@ FLUIDEZ — processe a mensagem de verdade:
 - Se ele mudar de assunto no meio, acompanhe a mudança, não volte ao assunto antigo.
 `;
 
-async function responderComIA(texto, nome, ehPrimeira, historico) {
+function montarHistorico(historico, texto) {
+  const msgs = [];
+  for (const m of (historico || []).slice(-20)) {
+    const role = m.de === "jade" ? "assistant" : "user";
+    // Anthropic não aceita dois "user" seguidos sem "assistant" no meio;
+    // o histórico aqui já alterna, e a mensagem atual é a última de cliente.
+    if (msgs.length && msgs[msgs.length - 1].role === role) {
+      msgs[msgs.length - 1].content += "\n" + m.texto;
+    } else {
+      msgs.push({ role, content: m.texto });
+    }
+  }
+  const ultima = msgs[msgs.length - 1];
+  if (!ultima || ultima.role !== "user" || ultima.content !== texto) {
+    msgs.push({ role: "user", content: texto });
+  }
+  // Garante que começa com user
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  return msgs;
+}
+
+async function responderComClaude(texto, ehPrimeira, historico) {
+  const apiKey = process.env.ANTHROPIC_API_KEY || "";
+  if (!apiKey) return null;
+  const modelo = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+  const sistema = SYSTEM_PROMPT + (ehPrimeira
+    ? "\nEsta é a primeira mensagem deste cliente. Apresente-se como Jade, da 2L Locação, de forma leve."
+    : "\nEste cliente já conversou antes. NÃO se apresente de novo, responda direto.");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: modelo,
+      max_tokens: 400,
+      temperature: 0.9,
+      system: sistema,
+      messages: montarHistorico(historico, texto),
+    }),
+  });
+  if (!r.ok) {
+    console.log("Claude falhou:", r.status);
+    return null;
+  }
+  const data = await r.json();
+  const out = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+  return out || null;
+}
+
+async function responderComOpenAI(texto, ehPrimeira, historico) {
   const apiKey = process.env.OPENAI_API_KEY || "";
   if (!apiKey) return null;
-
   const modelo = process.env.LLM_MODEL || "gpt-4o-mini";
   const msgs = [{ role: "system", content: SYSTEM_PROMPT }];
-  if (ehPrimeira) {
-    msgs.push({ role: "system", content: "Esta é a primeira mensagem deste cliente. Apresente-se como Jade, da 2L Locação, de forma leve." });
-  } else {
-    msgs.push({ role: "system", content: "Este cliente já conversou antes. NÃO se apresente de novo, responda direto." });
-  }
+  if (ehPrimeira) msgs.push({ role: "system", content: "Esta é a primeira mensagem deste cliente. Apresente-se como Jade, da 2L Locação, de forma leve." });
+  else msgs.push({ role: "system", content: "Este cliente já conversou antes. NÃO se apresente de novo, responda direto." });
   for (const m of (historico || []).slice(-20)) {
     msgs.push({ role: m.de === "jade" ? "assistant" : "user", content: m.texto });
   }
-  // A mensagem atual já está no histórico como última, não duplica.
-  // Se não estiver, adiciona.
   const ultima = msgs[msgs.length - 1];
   if (!ultima || ultima.content !== texto) msgs.push({ role: "user", content: texto });
-
   const r = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({ model: modelo, messages: msgs, temperature: 0.9, max_tokens: 400 }),
   });
   if (!r.ok) {
-    console.log("LLM falhou:", r.status);
+    console.log("OpenAI falhou:", r.status);
     return null;
   }
   const data = await r.json();
-  const out = (data.choices?.[0]?.message?.content || "").trim();
-  return out || null;
+  return (data.choices?.[0]?.message?.content || "").trim() || null;
+}
+
+async function responderComIA(texto, nome, ehPrimeira, historico) {
+  // 1º Claude Haiku, 2º OpenAI, 3º null (regras)
+  try {
+    const c = await responderComClaude(texto, ehPrimeira, historico);
+    if (c) return c;
+  } catch (e) { console.log("Claude indisponível:", e.message); }
+  try {
+    const o = await responderComOpenAI(texto, ehPrimeira, historico);
+    if (o) return o;
+  } catch (e) { console.log("OpenAI indisponível:", e.message); }
+  return null;
 }
 
 module.exports = { responderComIA, SYSTEM_PROMPT };
