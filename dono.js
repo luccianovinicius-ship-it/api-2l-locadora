@@ -77,4 +77,28 @@ function identificarCliente(instrucao, conversas) {
   return achados.length === 1 ? achados[0] : null;
 }
 
-module.exports = { limparComandoDono, identificarCliente };
+// decidirAcaoDono — o que fazer com a mensagem do dono, dado o resultado da
+// decodificação da IA. Regra de ouro (14/12/2026): texto literal do dono só
+// vai ao cliente se ele DITOU a frase ("diz pra ele que..."). Contexto que
+// ele explicou ("ele quer adquirir um BYD") e decisão seca ("não dá para
+// dar desconto") nunca são copiados: contexto fica guardado esperando a
+// decisão; decisão é interpretada pela IA e respondida nas palavras da Jade.
+const DITADO = /^(diz|fala|manda|responde|avisa|pergunta)\b/i;
+
+function decidirAcaoDono(decode, texto) {
+  if (decode && decode.tipo === "resposta" && decode.texto) {
+    return { acao: "enviar", texto: decode.texto };
+  }
+  if (decode && decode.tipo === "contexto") {
+    return { acao: "contexto" };
+  }
+  // IA indisponível (falha): socorro conservador. Só envia se o dono ditou
+  // a frase; qualquer outra coisa vira contexto guardado, nunca cópia.
+  if (DITADO.test((texto || "").trim())) {
+    const limpo = limparComandoDono(texto);
+    if (limpo) return { acao: "enviar", texto: limpo };
+  }
+  return { acao: "contexto" };
+}
+
+module.exports = { limparComandoDono, identificarCliente, decidirAcaoDono };

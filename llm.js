@@ -202,6 +202,8 @@ Regras:
 - Se a instrução for só "sim"/"não" e a resposta precisar de um valor ou condição que você NÃO sabe (ex.: valor de desconto), NÃO invente o detalhe: confirme a direção e diga que vai confirmar os detalhes e voltar rapidinho.
 - NUNCA copie as palavras do dono. NUNCA escreva "diz pra ele", "fala que", "o dono disse", "meu superior", "o LUCCIANO" ou qualquer linguagem de instrução interna.
 - NUNCA se apresente de novo — o cliente já está conversando com você.
+- Se o dono estiver só EXPLICANDO a situação ou o que o cliente quer (ex.: "ele quer adquirir um BYD", "ele tá sem CNH ainda"), sem mandar você responder nada, isso é contexto interno: responda exatamente com a palavra NADA, só isso. Contexto NUNCA vai para o cliente.
+- Se a mensagem do dono for uma DECISÃO sobre a pergunta do cliente (ex.: "não dá para dar desconto", "pode fechar", "mantém o valor"), interprete e responda ao cliente do seu jeito, com empatia, segurando a decisão sem soar dura.
 - Se a mensagem do dono NÃO for uma instrução ou resposta para o cliente (for uma pergunta para você, Jade, ou um recado interno), responda exatamente com a palavra NADA, só isso.`;
 
 async function decodificarComandoDono(instrucao, nomeCliente, perguntaCliente, historico) {
@@ -224,10 +226,14 @@ async function decodificarComandoDono(instrucao, nomeCliente, perguntaCliente, h
         const out = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
         if (out && !/^NADA\b/i.test(out)) {
           console.log("Comando do dono decodificado pelo Claude.");
-          return out;
+          return { tipo: "resposta", texto: out };
         }
-        console.log("Comando do dono não era para o cliente (NADA).");
-        return null;
+        // NADA = o dono só explicou contexto. Isso NÃO é falha da IA e
+        // NUNCA pode cair no socorro que manda o texto literal ao cliente
+        // (foi o erro de 14/12/2026 23:07: "Ele quer adquirir um byd" foi
+        // enviado ao Wanzer). Quem chama guarda o contexto e espera a decisão.
+        console.log("Comando do dono era só contexto (NADA) — nada vai para o cliente.");
+        return { tipo: "contexto" };
       }
       console.log("Claude falhou ao decodificar comando do dono:", r.status);
     }
@@ -247,13 +253,13 @@ async function decodificarComandoDono(instrucao, nomeCliente, perguntaCliente, h
         const out = (data.choices?.[0]?.message?.content || "").trim();
         if (out && !/^NADA\b/i.test(out)) {
           console.log("Comando do dono decodificado pelo OpenAI.");
-          return out;
+          return { tipo: "resposta", texto: out };
         }
-        return null;
+        if (out) return { tipo: "contexto" };
       }
     }
   } catch (e) { console.log("OpenAI indisponível ao decodificar:", e.message); }
-  return null;
+  return { tipo: "falha" };
 }
 
 module.exports = { responderComIA, SYSTEM_PROMPT, decodificarComandoDono };

@@ -7,7 +7,7 @@ const express = require("express");
 const { responder } = require("./jade.js");
 const { acharNaoSei } = require("./playbook.js");
 const { responderComIA, decodificarComandoDono } = require("./llm.js");
-const { limparComandoDono, identificarCliente } = require("./dono.js");
+const { limparComandoDono, identificarCliente, decidirAcaoDono } = require("./dono.js");
 const { transcreverAudioMensagem, extrairAudio } = require("./audio.js");
 const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
@@ -123,6 +123,10 @@ function removerApresentacao(texto) {
 
 // Última pendência aguardando o dono — para repassar a resposta dele ao cliente.
 let ultimaPendencia = null;
+// Contexto que o dono explicou ("ele quer adquirir um BYD") fica guardado
+// aqui, ligado ao cliente, até ele dar a decisão. Contexto NUNCA é enviado
+// ao cliente (erro de 14/12/2026 23:07); ele só alimenta a interpretação.
+let contextoDono = { telefoneCliente: null, linhas: [] };
 
 // Quando a Jade precisa da confirmação do dono, ela manda um WhatsApp para o
 // número pessoal dele perguntando, em vez de só deixar anotado.
@@ -247,7 +251,6 @@ app.post("/webhook", async (req, res) => {
     // der (ex.: só "sim"), pede a frase completa ao dono, sem inventar.
     if (telefone === DONO_TELEFONE) {
       console.log(`[DONO] ${nome}: ${texto}`);
-      if (!texto) return;
       const citado = identificarCliente(texto, conversas);
       let alvo = null; // { telefoneCliente, pergunta, nomeCliente, historico }
       if (citado && (!ultimaPendencia || citado.telefone !== ultimaPendencia.telefoneCliente)) {
@@ -257,35 +260,55 @@ app.post("/webhook", async (req, res) => {
       } else if (ultimaPendencia) {
         const conv = conversas[ultimaPendencia.telefoneCliente] || {};
         alvo = { telefoneCliente: ultimaPendencia.telefoneCliente, pergunta: ultimaPendencia.pergunta, nomeCliente: conv.nome || "amigo", historico: conv.mensagens || [] };
-        ultimaPendencia = null; // resolvida agora — devolvida abaixo se falhar
+        // A pendência só é resolvida quando a resposta é ENVIADA ao cliente.
+        // Antes ela era apagada aqui e a decisão seguinte do dono se perdia
+        // em silêncio (14/12/2026 23:07: "Não dá para dar desconto" sumiu).
+      }
+      // Dono perguntando para a Jade: responde a ele, sem tocar no cliente.
+      if (alvo && alvo.pergunta && texto.trim().endsWith("?") && !/^(diz|fala|manda|responde|avisa|pergunta)\b/i.test(texto.trim())) {
+        await avisarDono(`Ele perguntou: "${alvo.pergunta}"`);
+        console.log("Dono perguntou; respondi a ele com a pergunta do cliente. Pendência mantida.");
+        return;
       }
       if (!alvo) {
-        // Sem pendência e sem cliente identificado: só fala com o dono se parecer comando
+        // Sem pendência e sem cliente identificado: guarda como contexto e
+        // confirma para o dono que entendeu, sem mandar nada a ninguém.
+        if (contextoDono.telefoneCliente !== null) contextoDono = { telefoneCliente: null, linhas: [] };
+        contextoDono.linhas.push(texto);
         if (/^(diz|fala|manda|responde|avisa|pergunta|pode|libera|confirma)\b/i.test(texto.trim())) {
-          await avisarDono("Entendi! Pra qual cliente você quer que eu mande isso? Me diz o nome dele que eu mando certinho.");
-        }
-        return;
-      }
-      let respostaCliente = null;
-      try {
-        respostaCliente = await decodificarComandoDono(texto, alvo.nomeCliente, alvo.pergunta, alvo.historico);
-      } catch (e) { console.log("Decodificação do comando falhou:", e.message); }
-      if (!respostaCliente) respostaCliente = limparComandoDono(texto);
-      if (!respostaCliente) {
-        // Não deu para decodificar: se o dono fez uma pergunta, responde a ele
-        // com a pergunta do cliente; senão, pede a frase completa. A pendência volta.
-        if (alvo.pergunta && texto.trim().endsWith("?")) {
-          await avisarDono(`Ele perguntou: "${alvo.pergunta}"`);
+          await avisarDono("Entendi! Pra qual cliente você quer que eu mande isso? Me diz o nome dele que eu interpreto e mando certinho.");
         } else {
-          await avisarDono("Recebi! Só pra eu mandar certinho pro cliente, me diz a resposta completa que eu mando pra ele?");
+          await avisarDono(`Entendi, anotado aqui: "${texto}". Não mandei nada pra cliente nenhum.`);
         }
-        if (alvo.pergunta) ultimaPendencia = { telefoneCliente: alvo.telefoneCliente, pergunta: alvo.pergunta, hora: new Date().toISOString() };
+        console.log("Mensagem do dono guardada como contexto (sem cliente alvo).");
         return;
       }
-      const final = removerApresentacao(respostaCliente);
-      console.log(`Comando do dono decodificado para o cliente ${alvo.telefoneCliente}: "${final.slice(0, 150)}"`);
+      // Instrução completa = contexto já explicado + mensagem de agora.
+      const linhasContexto = contextoDono.telefoneCliente === alvo.telefoneCliente ? contextoDono.linhas : [];
+      const instrucao = linhasContexto.length
+        ? `Contexto que o dono explicou antes:\n${linhasContexto.map((l) => `- ${l}`).join("\n")}\n\nMensagem do dono agora: ${texto}`
+        : texto;
+      let decode = { tipo: "falha" };
+      try {
+        decode = await decodificarComandoDono(instrucao, alvo.nomeCliente, alvo.pergunta, alvo.historico);
+      } catch (e) { console.log("Decodificação do comando falhou:", e.message); }
+      const acao = decidirAcaoDono(decode, texto);
+      if (acao.acao === "contexto") {
+        // O dono só explicou a situação. Guarda, confirma que entendeu e
+        // NÃO manda nada ao cliente. A pendência continua aberta.
+        if (contextoDono.telefoneCliente !== alvo.telefoneCliente) contextoDono = { telefoneCliente: alvo.telefoneCliente, linhas: [] };
+        contextoDono.linhas.push(texto);
+        await avisarDono(`Entendi, anotado aqui: "${texto}". Não mandei nada pro cliente ainda — quando você decidir, eu interpreto e respondo pra ele do meu jeito.`);
+        console.log(`Contexto do dono guardado para ${alvo.telefoneCliente}; nada enviado ao cliente. Pendência mantida.`);
+        return;
+      }
+      const final = removerApresentacao(acao.texto);
+      console.log(`Comando do dono interpretado para o cliente ${alvo.telefoneCliente}: "${final.slice(0, 150)}"`);
       await enviarEmPartes(alvo.telefoneCliente, final);
       console.log(`Comando do dono enviado ao cliente ${alvo.telefoneCliente}`);
+      if (ultimaPendencia && ultimaPendencia.telefoneCliente === alvo.telefoneCliente) ultimaPendencia = null;
+      contextoDono = { telefoneCliente: null, linhas: [] };
+      await avisarDono(`Mandei pro ${alvo.nomeCliente} do meu jeito: "${final.slice(0, 200)}"`);
       return;
     }
     console.log(`[${new Date().toLocaleString("pt-BR")}] ${nome} (${telefone}): ${texto}`);
