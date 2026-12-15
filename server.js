@@ -12,7 +12,8 @@ const { transcreverAudioMensagem, extrairAudio } = require("./audio.js");
 const { dividirEmMensagens, esperar } = require("./mensagens.js");
 
 const app = express();
-app.use(express.json());
+// 15mb: o app manda foto de documento/vistoria em base64 nas rotas /app.
+app.use(express.json({ limit: "15mb" }));
 
 const PORT = process.env.PORT || 3000;
 const EVOLUTION_URL = process.env.EVOLUTION_URL || "";
@@ -33,20 +34,44 @@ function exigirToken(req, res, next) {
   if (token === API_TOKEN) return next();
   return res.status(401).json({ erro: "Falta a chave (API_TOKEN)" });
 }
+// Nas rotas do app, só header: token em URL vaza em log e histórico.
+function exigirTokenApp(req, res, next) {
+  if (!API_TOKEN) return next();
+  if (req.headers["x-api-token"] === API_TOKEN) return next();
+  return res.status(401).json({ erro: "Falta a chave (x-api-token)" });
+}
 
 // Envia em várias mensagens curtas, como gente no WhatsApp,
 // em vez de um textão numa só. Uma ideia por mensagem, com pausa curta.
 async function enviarEmPartes(telefone, texto) {
   const partes = dividirEmMensagens(texto);
   for (let i = 0; i < partes.length; i++) {
-    await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
+    const resp = await fetch(`${EVOLUTION_URL}/message/sendText/${INSTANCE_NAME}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
       body: JSON.stringify({ number: String(telefone), text: partes[i] }),
     });
+    // Sem checar o status, falha da Evolution virava "enviado" mentiroso
+    // (contrato marcado como enviado sem ter saído). Agora lança e quem
+    // chamou decide: fila de envio no app, log no webhook.
+    if (!resp.ok) throw new Error(`Evolution recusou o envio (HTTP ${resp.status})`);
     if (i < partes.length - 1) await esperar(1500 + Math.floor(Math.random() * 1500)); // 1,5 a 3s entre mensagens, como quem digita
   }
   return partes.length;
+}
+
+// Envia o PDF do contrato como documento no WhatsApp da loja (Evolution).
+async function enviarDocumentoWhatsapp(telefone, documentoUrl, nomeArquivo) {
+  const resp = await fetch(`${EVOLUTION_URL}/message/sendMedia/${INSTANCE_NAME}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+    body: JSON.stringify({
+      number: String(telefone), mediatype: "document",
+      mimetype: "application/pdf", media: documentoUrl, fileName: nomeArquivo,
+    }),
+  });
+  if (!resp.ok) throw new Error(`Evolution recusou o documento (HTTP ${resp.status})`);
+  return true;
 }
 
 // REVISÃO CRÍTICA 11/12/2026 — por que ela se apresentava de novo:
@@ -122,9 +147,47 @@ let conversas = {};
 try { if (fs.existsSync(ARQUIVO_CONVERSAS)) conversas = JSON.parse(fs.readFileSync(ARQUIVO_CONVERSAS, "utf8")); } catch (e) { console.log("Não consegui carregar conversas salvas, começando do zero."); }
 function salvarConversas() { try { fs.writeFileSync(ARQUIVO_CONVERSAS, JSON.stringify(conversas)); } catch (e) {} }
 
-// 1. Saúde - pra saber se a API está no ar
+// 1. Saúde - pra saber se a API está no ar E se as mensagens estão chegando.
+// Monitoramento (14/12/2026): depois da queda silenciosa do evolution-api
+// (perdeu o banco às 07:40 e ninguém viu até 21:44), o /saude mostra o
+// último webhook recebido e o estado da instância do WhatsApp, para o
+// monitor detectar "no ar, mas surda" em minutos, não em horas.
+let ultimoWebhookEm = null;
+
+async function estadoEvolution() {
+  if (!EVOLUTION_URL || !EVOLUTION_API_KEY) return { conectado: false, estado: "sem-configuracao" };
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch(`${EVOLUTION_URL}/instance/connectionState/${INSTANCE_NAME}`, {
+      headers: { apikey: EVOLUTION_API_KEY },
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    if (!r.ok) return { conectado: false, estado: `http-${r.status}` };
+    const data = await r.json();
+    const estado = data.instance?.state || data.state || "desconhecido";
+    return { conectado: estado === "open", estado };
+  } catch (e) {
+    return { conectado: false, estado: "erro", erro: e.message };
+  }
+}
+
 app.get("/", (req, res) => res.json({ ok: true, servico: "API 2L Locadora - Jade", status: "no ar" }));
-app.get("/saude", (req, res) => res.json({ ok: true, hora: new Date().toISOString() }));
+app.get("/saude", async (req, res) => {
+  const evolution = await estadoEvolution();
+  res.json({
+    ok: true,
+    hora: new Date().toISOString(),
+    ultimoWebhook: ultimoWebhookEm,
+    evolution,
+    transcricao: {
+      groq: Boolean(process.env.GROQ_API_KEY),
+      openai: Boolean(process.env.OPENAI_API_KEY),
+    },
+    ia: { claude: Boolean(process.env.ANTHROPIC_API_KEY) },
+  });
+});
 
 // 2. Enviar mensagem para um cliente - POST /enviar { telefone, mensagem }
 // Telefone no formato: 5592986099559 (55 + DDD + número, sem + e sem espaços)
@@ -143,6 +206,7 @@ app.post("/enviar", exigirToken, async (req, res) => {
 // 3. Webhook - é aqui que o WhatsApp avisa NA HORA que chegou mensagem
 // Na Evolution API, configure o webhook para: https://sua-api.railway.app/webhook
 app.post("/webhook", async (req, res) => {
+  ultimoWebhookEm = new Date().toISOString();
   // Responde rápido pro WhatsApp não ficar esperando
   res.json({ ok: true });
 
@@ -292,4 +356,16 @@ app.post("/webhook", async (req, res) => {
 // 4. Ver conversas - GET /conversas (pra você acompanhar no celular)
 app.get("/conversas", exigirToken, (req, res) => res.json(Object.values(conversas)));
 
-app.listen(PORT, () => console.log(`API 2L no ar na porta ${PORT} - Jade pronta`));
+// 5. App 2L (iPhone): /app/saude, /app/clientes, /app/cobrancas, /app/vistorias
+const { criarRotasApp } = require("./app-api.js");
+app.use("/app", criarRotasApp({
+  exigirToken: exigirTokenApp, evolutionUrl: EVOLUTION_URL, evolutionKey: EVOLUTION_API_KEY, instanceName: INSTANCE_NAME,
+  enviarWhatsapp: enviarEmPartes, enviarDocumentoWhatsapp,
+}));
+
+app.listen(PORT, () => {
+  console.log(`API 2L no ar na porta ${PORT} - Jade pronta`);
+  const faltando = ["EVOLUTION_URL", "EVOLUTION_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY"].filter((v) => !process.env[v]);
+  if (faltando.length) console.log(`ATENÇÃO: variáveis faltando no Railway: ${faltando.join(", ")}`);
+  else console.log("Variáveis essenciais presentes (Evolution, Claude, Groq).");
+});
