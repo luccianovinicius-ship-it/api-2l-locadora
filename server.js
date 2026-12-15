@@ -357,11 +357,19 @@ app.post("/webhook", async (req, res) => {
 app.get("/conversas", exigirToken, (req, res) => res.json(Object.values(conversas)));
 
 // 5. App 2L (iPhone): /app/saude, /app/clientes, /app/cobrancas, /app/vistorias
-const { criarRotasApp } = require("./app-api.js");
-app.use("/app", criarRotasApp({
-  exigirToken: exigirTokenApp, evolutionUrl: EVOLUTION_URL, evolutionKey: EVOLUTION_API_KEY, instanceName: INSTANCE_NAME,
-  enviarWhatsapp: enviarEmPartes, enviarDocumentoWhatsapp,
-}));
+// O módulo do app é OPCIONAL: ele só existe onde o backend do App 2L foi
+// publicado (aprovação do dono). Sem o arquivo, a Jade do WhatsApp sobe
+// normalmente — foi a ausência dele que crashou o deploy de 14/12/2026.
+try {
+  const { criarRotasApp } = require("./app-api.js");
+  app.use("/app", criarRotasApp({
+    exigirToken: exigirTokenApp, evolutionUrl: EVOLUTION_URL, evolutionKey: EVOLUTION_API_KEY, instanceName: INSTANCE_NAME,
+    enviarWhatsapp: enviarEmPartes, enviarDocumentoWhatsapp,
+  }));
+  console.log("Módulo do App 2L carregado (/app/*).");
+} catch (e) {
+  console.log("Módulo do App 2L ausente — Jade do WhatsApp segue sem as rotas /app/*.");
+}
 
 app.listen(PORT, () => {
   console.log(`API 2L no ar na porta ${PORT} - Jade pronta`);
