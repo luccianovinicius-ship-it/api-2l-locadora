@@ -110,6 +110,48 @@ async function buscarHistoricoEvolution(telefone) {
   }
 }
 
+// Acha o telefone de um cliente pelo nome nas conversas do WhatsApp da loja.
+// Necessário porque a memória local (conversas) zera a cada redeploy: sem
+// isso, "pro Wanzer: não dá desconto" depois de um restart não encontrava o
+// cliente e a decisão do dono não chegava a ninguém (14/12/2026).
+async function buscarClientePorNomeEvolution(nomeProcurado) {
+  const alvoNome = (nomeProcurado || "").toLowerCase();
+  if (alvoNome.length < 3 || alvoNome === "lucciano") return null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const r = await fetch(`${EVOLUTION_URL}/chat/findChats/${INSTANCE_NAME}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
+      body: JSON.stringify({}),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    if (!r.ok) { console.log("findChats falhou:", r.status); return null; }
+    const data = await r.json();
+    const lista = Array.isArray(data) ? data : (data.chats || data.data || []);
+    if (!Array.isArray(lista)) return null;
+    const achados = [];
+    for (const chat of lista) {
+      const jid = chat.id || chat.remoteJid || chat.key?.remoteJid || "";
+      if (!jid.endsWith("@s.whatsapp.net")) continue; // só conversa individual
+      const telefone = jid.replace("@s.whatsapp.net", "");
+      if (telefone === DONO_TELEFONE) continue;
+      const nome = chat.name || chat.pushName || chat.contact?.name || "";
+      if (nome.toLowerCase().includes(alvoNome)) achados.push({ telefone, nome });
+    }
+    if (achados.length === 1) {
+      console.log(`Cliente "${nomeProcurado}" resolvido via Evolution: ${achados[0].nome} (${achados[0].telefone}).`);
+      return achados[0];
+    }
+    console.log(`findChats: ${achados.length} conversa(s) para "${nomeProcurado}" — sem match único, não adivinho.`);
+    return null;
+  } catch (e) {
+    console.log("Erro ao buscar cliente pelo nome na Evolution:", e.message);
+    return null;
+  }
+}
+
 // Rede de segurança final: se não for primeira vez, remove qualquer apresentação
 // que a IA ou as regras tenham colocado na resposta, antes de enviar.
 function removerApresentacao(texto) {
@@ -269,6 +311,20 @@ app.post("/webhook", async (req, res) => {
         await avisarDono(`Ele perguntou: "${alvo.pergunta}"`);
         console.log("Dono perguntou; respondi a ele com a pergunta do cliente. Pendência mantida.");
         return;
+      }
+      if (!alvo) {
+        // Memória local pode estar vazia (redeploy): tenta resolver o nome
+        // citado ("pro Wanzer...", "do Wanzer") nas conversas do WhatsApp.
+        const mencao = texto.match(/\b(?:pro|pra|para o|para a|do|da|ao|à)\s+([A-Za-zÀ-ÿ]{3,})/i);
+        if (mencao) {
+          const achado = await buscarClientePorNomeEvolution(mencao[1]);
+          if (achado) {
+            const historico = (await buscarHistoricoEvolution(achado.telefone)) || [];
+            conversas[achado.telefone] = conversas[achado.telefone] || { nome: achado.nome, telefone: achado.telefone, mensagens: historico };
+            const ultimaPergunta = [...historico].reverse().find((m) => m.de === "cliente");
+            alvo = { telefoneCliente: achado.telefone, pergunta: ultimaPergunta ? ultimaPergunta.texto : "", nomeCliente: achado.nome, historico };
+          }
+        }
       }
       if (!alvo) {
         // Sem pendência e sem cliente identificado: guarda como contexto e
