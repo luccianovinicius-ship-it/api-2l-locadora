@@ -70,15 +70,16 @@ Exemplos:
 
 Implementação: `llm.js` decodificarComandoDono(), `dono.js` limparComandoDono() + identificarCliente(), `server.js` (ramo do dono no webhook).
 
-## Áudio — a Jade entende mensagem de voz (11/12/2026)
+## Áudio — a Jade entende mensagem de voz (11/12/2026; Groq 14/12/2026)
 
-Cliente (e o dono, para comandos) pode mandar áudio: a Jade baixa o áudio, transcreve com OpenAI Whisper (modelo whisper-1, idioma pt) e responde ao texto transcrito, como se ele tivesse digitado. A resposta dela continua em texto.
+Cliente (e o dono, para comandos) pode mandar áudio: a Jade baixa o áudio, transcreve e responde ao texto transcrito, como se ele tivesse digitado. A resposta dela continua em texto.
 
+- Quem transcreve, nesta ordem: (1) Groq, Whisper Large V3 Turbo, plano grátis sem cartão (até 8h de áudio/dia), chave GROQ_API_KEY no Railway — caminho principal desde 14/12/2026, porque a conta OpenAI ficou sem billing ativo; (2) OpenAI Whisper (whisper-1) como reserva, chave OPENAI_API_KEY no Railway — só funciona se o billing da OpenAI estiver ativo.
 - Como baixa: primeiro tenta a URL direta do WhatsApp; se falhar, usa a Evolution (POST /chat/getBase64FromMediaMessage).
-- Sem OPENAI_API_KEY no Railway, não há transcrição: nesse caso ela pede ao cliente para mandar em texto ("Não consegui ouvir seu áudio agora, pode mandar em texto?"), sem inventar resposta.
+- Sem nenhuma das duas chaves no Railway, não há transcrição: nesse caso ela pede ao cliente para mandar em texto ("Não consegui ouvir seu áudio agora, pode mandar em texto?"), sem inventar resposta.
 - Se o áudio não baixar nem transcrever, ela também pede texto — nunca responde no escuro.
 - Áudio do dono funciona igual: o comando de voz é transcrito e depois decodificado (ver seção Comandos do dono).
-- Implementação: `audio.js` (extrairAudio, transcreverAudioMensagem), `server.js` (transcreve antes de responder).
+- Implementação: `audio.js` (extrairAudio, transcreverAudioMensagem, provedores Groq → OpenAI), `server.js` (transcreve antes de responder). O log mostra o provedor que transcreveu ("Transcrição via Groq OK").
 
 ## Treinamento completo de vendas — v2 (11/12/2026)
 
