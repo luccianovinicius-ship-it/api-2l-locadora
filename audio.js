@@ -14,10 +14,10 @@
 // Sem nenhuma das duas chaves, transcreverAudio devolve null e o servidor
 // pede ao cliente para mandar em texto, sem inventar resposta.
 //
-// Como baixa o áudio (duas tentativas, nesta ordem):
-// 1) URL direta do WhatsApp (audioMessage.url, mmg.whatsapp.net) — download direto.
-// 2) Evolution API: POST /chat/getBase64FromMediaMessage/{instance} com a
-//    mensagem original — devolve o áudio em base64.
+// Como baixa o áudio: só pela Evolution API
+// (POST /chat/getBase64FromMediaMessage/{instance}), que descriptografa e
+// devolve o áudio em base64. A URL direta do WhatsApp NÃO serve: os bytes
+// vêm criptografados e a transcrição recusa com 400 (14/12/2026).
 
 const EVOLUTION_URL = process.env.EVOLUTION_URL || "";
 const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY || "";
@@ -50,20 +50,10 @@ function extrairAudio(msg) {
 }
 
 async function baixarAudio(audio, msgOriginal) {
-  // 1) URL direta do WhatsApp
-  if (audio.url) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
-      const r = await fetch(audio.url, { signal: ctrl.signal });
-      clearTimeout(timer);
-      if (r.ok) {
-        const buf = Buffer.from(await r.arrayBuffer());
-        if (buf.length > 0) return { buffer: buf, mimetype: audio.mimetype || "audio/ogg" };
-      }
-    } catch (e) { console.log("Download direto do áudio falhou, tentando Evolution:", e.message); }
-  }
-  // 2) Evolution getBase64FromMediaMessage
+  // Só pela Evolution: ela descriptografa o áudio do WhatsApp.
+  // A URL direta (mmg.whatsapp.net) devolve os bytes CRIPTOGRAFADOS — o
+  // download "funciona", mas não é áudio de verdade e a Groq recusa com
+  // 400. Foi exatamente o erro de 14/12/2026 às 22:07.
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
@@ -78,7 +68,10 @@ async function baixarAudio(audio, msgOriginal) {
     const data = await r.json();
     const b64 = data.base64 || data.data?.base64 || (typeof data === "string" ? data : null);
     if (!b64) return null;
-    return { buffer: Buffer.from(b64, "base64"), mimetype: audio.mimetype || "audio/ogg" };
+    const buffer = Buffer.from(b64, "base64");
+    const assinatura = buffer.slice(0, 4).toString("latin1");
+    console.log(`Áudio baixado via Evolution: ${buffer.length} bytes, início "${assinatura}" (esperado "OggS").`);
+    return { buffer, mimetype: audio.mimetype || "audio/ogg" };
   } catch (e) {
     console.log("Evolution getBase64 falhou:", e.message);
     return null;
@@ -106,7 +99,8 @@ async function transcreverComProvedor(provedor, buffer, mimetype) {
     });
     clearTimeout(timer);
     if (!r.ok) {
-      console.log(`Transcrição via ${provedor.nome} falhou:`, r.status);
+      const corpo = (await r.text().catch(() => "")).slice(0, 300);
+      console.log(`Transcrição via ${provedor.nome} falhou: ${r.status} ${corpo}`);
       return null;
     }
     const data = await r.json();
